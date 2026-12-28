@@ -158,7 +158,7 @@ def to_markdown(report: dict) -> str:
         "- **Abstention precision** is the share of refusals that were right. **Recall** is the share of unanswerable questions that were refused. The judge has to quote the sentence that refuses, by the same rule for both systems. An answer that ignores the question is wrong, not a refusal.",
         "- **Cited statements fully supported** is judged from the cited text alone. Partial support does not count.",
         "- The baseline keeps the original queries, ranking and prompt, but uses the improved index. Its prompt asks for a fixed onboarding outline and never mentions refusing.",
-        "- Latency is measured one question at a time. Cost uses list prices without caching discounts, and excludes the judge.",
+        "- Each run asks one question at a time. A long evaluation can be split over a few parallel runs, which may add a little latency. Cost uses list prices without caching discounts, and excludes the judge.",
         "- The sets are small, so a difference of a few questions can be chance. `report.json` has 95% intervals for every ratio.",
         "- A model did the grading. Check a sample of verdicts in `report.json` by hand before relying on them.",
         "",
