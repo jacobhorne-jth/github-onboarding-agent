@@ -6,6 +6,10 @@ from collections.abc import Iterator
 import requests
 
 
+# Free hosting puts an idle server to sleep, and waking it can take over a minute.
+WAKE_TIMEOUT_S = 180
+
+
 class ApiError(Exception):
     pass
 
@@ -21,7 +25,7 @@ class Api:
                 method, self._base_url + path, timeout=timeout, headers=self._headers, **kwargs
             )
         except requests.Timeout as exc:
-            raise ApiError("The server took too long to respond. Try again.") from exc
+            raise ApiError("The server took too long to respond. It may still be starting. Try again in a minute.") from exc
         except requests.RequestException as exc:
             raise ApiError(
                 "The server is not reachable. If it was idle, it may need a minute to start."
@@ -64,10 +68,10 @@ class Api:
         raise ApiError("The server stopped before finishing. Try again.")
 
     def demos(self) -> list[dict]:
-        return self._request("GET", "/demos", timeout=60)
+        return self._request("GET", "/demos", timeout=WAKE_TIMEOUT_S)
 
     def public_ingest(self) -> bool:
-        return self._request("GET", "/health", timeout=60)["public_ingest"]
+        return self._request("GET", "/health", timeout=WAKE_TIMEOUT_S)["public_ingest"]
 
     def ask(self, repo_id: str, commit_sha: str, query: str) -> Iterator[tuple[str, dict]]:
         body = {"repo_id": repo_id, "commit_sha": commit_sha, "query": query}

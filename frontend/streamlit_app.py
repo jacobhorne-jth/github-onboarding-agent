@@ -47,7 +47,7 @@ def visitor_headers() -> dict[str, str]:
 api = Api(backend_url(), visitor_headers())
 
 
-@st.cache_data(ttl=300, show_spinner="Connecting to the server")
+@st.cache_data(ttl=300, show_spinner="Connecting to the server. If it was asleep, this can take a minute or two.")
 def load_demos(_base_url: str) -> list[dict]:
     return api.demos()
 
