@@ -67,6 +67,10 @@ class Api:
         body = {"repo_id": repo_id, "commit_sha": commit_sha, "query": query}
         return self._stream("/chat/stream", body)
 
+    def brief(self, repo_id: str, commit_sha: str, refresh: bool) -> Iterator[tuple[str, dict]]:
+        body = {"repo_id": repo_id, "commit_sha": commit_sha, "refresh": refresh}
+        return self._stream("/brief/stream", body)
+
     def start_ingest(self, repo_url: str, branch: str | None) -> dict:
         body = {"repo_url": repo_url, "branch": branch or None}
         return self._request("POST", "/ingest", timeout=60, json=body)

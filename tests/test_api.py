@@ -3,11 +3,13 @@ import gc
 import json
 import threading
 import time
+from collections import OrderedDict
 
 import pytest
 from fastapi.testclient import TestClient
 
 from agent import runner
+from agent.brief import AdoptionBrief, BriefSection
 from agent.config import Settings
 from agent.errors import ModelError, VectorStoreError
 from agent.indexing import namespace_for
@@ -16,7 +18,7 @@ from agent.repository import RepoRef
 from agent.vector_store import InMemoryVectorStore
 from backend.app import jobs, streaming
 from backend.app.main import app
-from backend.app.routers import demos
+from backend.app.routers import brief, demos
 from tests.fakes import FakeEmbedder, ScriptedModel, call
 
 client = TestClient(app, raise_server_exceptions=False)
@@ -155,3 +157,22 @@ def test_demos_report_readiness(monkeypatch):
     store.write_manifest(namespace_for(first.repo_id, first.commit_sha), {"chunks": 1, "files": 1})
     monkeypatch.setattr(demos, "get_store", lambda *_: store)
     assert [d["ready"] for d in client.get("/demos").json()] == [True, False]
+
+
+def test_brief_is_saved_unless_a_section_failed(monkeypatch):
+    calls = []
+
+    def generate(repo_id, commit_sha, on_event):
+        calls.append(repo_id)
+        failed = BriefSection(key="risks", title="Risks", error="down" if repo_id == "a_bad" else None)
+        facts = dict(last_commit_date="x", total_commits=1, commits_last_year=1, authors_last_year=1,
+                     source_files=1, test_files=1, license_file=None)
+        return AdoptionBrief(repo_id=repo_id, commit_sha=commit_sha, facts=facts, sections=[failed],
+                             verdict="not_enough_evidence", total_latency_ms=1, token_usage={})
+
+    monkeypatch.setattr(brief, "generate_adoption_brief", generate)
+    monkeypatch.setattr(brief, "_saved", OrderedDict())
+    for repo_id, refresh in [("a_ok", False), ("a_ok", False), ("a_ok", True), ("a_bad", False), ("a_bad", False)]:
+        body = {"repo_id": repo_id, "commit_sha": "a" * 40, "refresh": refresh}
+        assert json.loads(client.post("/brief/stream", json=body).text)["type"] == "result"
+    assert calls == ["a_ok", "a_ok", "a_bad", "a_bad"]

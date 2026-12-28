@@ -5,7 +5,7 @@ from streamlit.testing.v1 import AppTest
 
 from agent.demos import load_demos
 from agent.repository import RepoRef
-from frontend.formatting import event_line, link_citations, numbered
+from frontend.formatting import brief_markdown, event_line, link_citations, numbered
 
 SHA = "a" * 40
 CITATION = {"file_path": "src/a.py", "start_line": 9, "end_line": 10, "snippet": "x = 1\ny = 2"}
@@ -42,6 +42,31 @@ def test_commit_links():
 
 def test_snippets_keep_their_line_numbers():
     assert numbered(CITATION) == " 9  x = 1\n10  y = 2"
+
+
+BRIEF = {
+    "repo_id": "acme_demo",
+    "commit_sha": SHA,
+    "facts": {"last_commit_date": "2026-01-02", "total_commits": 1200, "commits_last_year": 30,
+              "authors_last_year": 4, "source_files": 9, "test_files": 5, "license_file": None},
+    "sections": [
+        {"key": "purpose", "title": "Purpose", "result": RESULT, "error": None},
+        {"key": "license", "title": "License", "error": None,
+         "result": {**RESULT, "abstained": True, "answer": "No license.", "citations": []}},
+        {"key": "risks", "title": "Risks", "result": None, "error": "Model down."},
+    ],
+    "verdict": "adopt_with_care",
+    "reasons": [{"text": "It works", "section": "purpose"}],
+    "total_latency_ms": 9000,
+    "token_usage": {"total_tokens": 5000},
+}
+
+
+def test_brief_markdown_keeps_links_and_gaps():
+    text = brief_markdown(BRIEF)
+    assert "## Adopt with care" in text and "- It works (Purpose)" in text
+    assert URL in text and "none found" in text
+    assert "Not enough evidence. No license." in text and "could not be checked: Model down." in text
 
 
 def test_live_trace_lines():
@@ -138,3 +163,15 @@ def test_offline_backend_does_not_crash_the_page(app):
     app.replies["/demos"] = requests.ConnectionError()
     app.run()
     assert "not reachable" in app.warning[0].value and not app.exception
+
+
+def test_brief_page(app):
+    progress = {"type": "section_finished", "title": "Purpose", "done": 1, "total": 6, "has_evidence": True}
+    app.replies["/stream"] = [{"type": "event", "data": progress}, {"type": "result", "data": BRIEF}]
+    app.run()
+    app.segmented_control[0].set_value("Adoption brief").run()
+    next(b for b in app.button if b.label == "Write the brief").click().run()
+    assert not app.exception
+    assert "Adopt with care" in app.warning[0].value and "It works" in app.warning[0].value
+    assert [m.value for m in app.metric] == ["2026-01-02", "30", "4", "5 / 9"]
+    assert any("Model down." in i.value for i in app.info)

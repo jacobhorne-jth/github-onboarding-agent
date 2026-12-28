@@ -9,6 +9,7 @@ import re
 import threading
 from collections import defaultdict
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from functools import cached_property
 from urllib.parse import urlparse
 
@@ -86,6 +87,16 @@ class CommitInfo:
     date: str
     subject: str
     body: str
+
+
+@dataclass(frozen=True)
+class Activity:
+    """Commit statistics. The year is counted back from the snapshot, not from today."""
+
+    total_commits: int
+    commits_last_year: int
+    authors_last_year: int
+    last_commit_date: str
 
 
 def _repo_path(repos_dir: str, repo_id: str) -> str:
@@ -248,3 +259,17 @@ class RepoSnapshot:
         raw = self._repo.git.log(*args, kill_after_timeout=self._timeout_s)
         records = (r.strip("\n") for r in raw.split("\x1e"))
         return [CommitInfo(*(f.strip() for f in r.split("\x1f"))) for r in records if r]
+
+    def activity(self) -> Activity:
+        git = self._repo.git
+        date = git.log("-1", "--format=%cI", self.commit_sha)
+        year_ago = datetime.fromisoformat(date) - timedelta(days=365)
+        authors = git.log(
+            "--no-merges", f"--since={year_ago.isoformat()}", "--format=%an", self.commit_sha
+        ).splitlines()
+        return Activity(
+            total_commits=int(git.rev_list("--count", self.commit_sha)),
+            commits_last_year=len(authors),
+            authors_last_year=len(set(authors)),
+            last_commit_date=date[:10],
+        )

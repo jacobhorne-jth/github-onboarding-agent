@@ -17,7 +17,7 @@ Streamlit UI ──HTTP──> FastAPI ──> agent.runner.run_onboarding_query
 
 1. **Index.** The repository is fetched with its full history, split into chunks of up to 400 tokens on line boundaries, embedded locally with `bge-small-en-v1.5`, and stored in a Pinecone namespace for that commit. Commits that are already indexed are reused.
 2. **Investigate.** A LangGraph loop lets the model choose tools for up to 8 steps, within a time limit.
-3. **Verify.** Code checks that each cited line range or commit exists and was returned by a tool. The agent gets one chance to fix problems. After that, text without a citation is removed, and an answer with invalid citations is withheld.
+3. **Verify.** Code checks that each cited line range or commit exists and was returned by a tool. The agent gets one chance to fix problems. After that, only the paragraphs that fail the check are removed. If no cited paragraph is left, the answer is withheld.
 
 | Tool | Purpose |
 |---|---|
@@ -28,6 +28,12 @@ Streamlit UI ──HTTP──> FastAPI ──> agent.runner.run_onboarding_query
 | `get_recent_commits` | See when and why something changed |
 
 Verification proves that a citation is real. It does not prove that the cited code supports the statement, which is a job for evaluation.
+
+## Adoption brief
+
+The **Adoption brief** view helps decide whether to depend on a library. The agent investigates six areas: purpose, maturity, tests and CI, recent activity, license and dependencies, and upgrade risks. Each finding passes the same citation checks as a normal answer, and an area without evidence says so.
+
+Commit, author and file counts come straight from git. A model writes the verdict from the findings, and a reason is kept only if it names an area that has evidence. That check does not prove the reason follows from the finding, so read the cited sources before deciding. Briefs can be downloaded as Markdown.
 
 ## Run it locally
 
@@ -100,6 +106,7 @@ It measures correctness against key facts, whether cited code supports each stat
 | `GET /ingest/{job_id}` | Indexing progress and result |
 | `POST /chat` | Ask a question about an indexed commit |
 | `POST /chat/stream` | The same, sending each agent step as a JSON line |
+| `POST /brief/stream` | Write an adoption brief, sending progress as JSON lines |
 
 Errors have the form `{"error": {"code": "...", "message": "..."}}`.
 

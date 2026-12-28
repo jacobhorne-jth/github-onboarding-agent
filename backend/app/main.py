@@ -10,7 +10,7 @@ from agent.config import get_settings
 from agent.embeddings import get_embedder
 from agent.errors import AgentError
 
-from .routers import chat, demos, ingest
+from .routers import brief, chat, demos, ingest
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +38,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="GitHub Onboarding Agent", lifespan=lifespan)
 app.include_router(ingest.router)
 app.include_router(chat.router)
+app.include_router(brief.router)
 app.include_router(demos.router)
 
 

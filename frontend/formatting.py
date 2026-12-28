@@ -112,3 +112,43 @@ def event_status(event: dict) -> str:
     if event["type"] == "thinking" and event["step"]:
         return f"Deciding what to do next (step {event['step'] + 1})"
     return "Planning the investigation" if event["type"] == "thinking" else "Working"
+
+
+VERDICTS = {
+    "good_candidate": "Good candidate",
+    "adopt_with_care": "Adopt with care",
+    "not_enough_evidence": "Not enough evidence for a verdict",
+}
+
+
+def section_text(section: dict) -> str:
+    if section["error"]:
+        return f"This section could not be checked: {section['error']}"
+    if section["result"]["abstained"]:
+        return f"Not enough evidence. {section['result']['answer']}"
+    return link_citations(section["result"])
+
+
+def brief_markdown(brief: dict) -> str:
+    """The whole brief as a Markdown file with links to the evidence."""
+    facts, sha = brief["facts"], brief["commit_sha"]
+    titles = {s["key"]: s["title"] for s in brief["sections"]}
+    parts = [
+        f"# Adoption brief: {repo_name(brief['repo_id'])}",
+        f"At commit [`{sha[:12]}`]({commit_url(brief['repo_id'], sha)}).",
+        f"## {VERDICTS[brief['verdict']]}",
+    ]
+    if brief["reasons"]:
+        parts.append("\n".join(f"- {r['text']} ({titles[r['section']]})" for r in brief["reasons"]))
+        parts.append("The verdict was written by a model from the cited findings below.")
+    parts += [
+        "## Numbers from git",
+        f"- Last commit: {facts['last_commit_date']}\n"
+        f"- Commits in the year before it: {facts['commits_last_year']:,} by "
+        f"{facts['authors_last_year']} authors, {facts['total_commits']:,} in total\n"
+        f"- Source files: {facts['source_files']}, test files: {facts['test_files']}\n"
+        f"- License file: {facts['license_file'] or 'none found'}",
+    ]
+    for section in brief["sections"]:
+        parts += [f"## {section['title']}", section_text(section)]
+    return "\n\n".join(parts) + "\n"

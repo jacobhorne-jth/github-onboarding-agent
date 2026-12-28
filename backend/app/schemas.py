@@ -40,3 +40,9 @@ class ChatRequest(BaseModel):
 
 class DemoStatus(DemoRepo):
     ready: bool
+
+
+class BriefRequest(BaseModel):
+    repo_id: str = Field(max_length=200)
+    commit_sha: str = Field(max_length=40)
+    refresh: bool = False

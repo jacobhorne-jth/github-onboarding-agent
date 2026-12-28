@@ -4,6 +4,8 @@ import time
 import streamlit as st
 from api import Api, ApiError
 from formatting import (
+    VERDICTS,
+    brief_markdown,
     citation_label,
     citation_url,
     commit_url,
@@ -15,6 +17,7 @@ from formatting import (
     link_citations,
     numbered,
     repo_name,
+    section_text,
 )
 
 STATUS_TEXT = {"queued": "Waiting to start", "fetching": "Fetching the repository"}
@@ -105,7 +108,8 @@ def ask_live(repo_id: str, sha: str, query: str) -> dict:
             if line := event_line(data):
                 st.markdown(line)
             if data["type"] not in ("tool_finished", "revising"):
-                status.update(label=event_status(data))
+                # Streamlit closes the panel on any update that does not repeat expanded.
+                status.update(label=event_status(data), expanded=True)
     raise ApiError("The server stopped before finishing. Try again.")
 
 
@@ -117,6 +121,82 @@ def show_exchange(exchange: dict) -> None:
             st.error(exchange["error"], icon=":material/error:")
         else:
             show_result(exchange["result"])
+
+
+def write_brief(repo_id: str, sha: str, refresh: bool) -> dict:
+    """Generate the brief and show which sections are done."""
+    with st.status("Starting the brief", expanded=True) as status:
+        for kind, data in api.brief(repo_id, sha, refresh):
+            if kind == "result":
+                return data
+            if data["type"] == "section_finished":
+                mark = ":material/check:" if data["has_evidence"] else ":material/remove:"
+                st.markdown(f"{mark} {data['title']}")
+                label = f"Investigated {data['done']} of {data['total']} sections"
+                status.update(label=label, expanded=True)
+            elif data["type"] == "writing_verdict":
+                status.update(label="Summarizing the findings", expanded=True)
+    raise ApiError("The server stopped before finishing. Try again.")
+
+
+def show_brief(brief: dict) -> None:
+    titles = {s["key"]: s["title"] for s in brief["sections"]}
+    reasons = "\n".join(f"- {r['text']} *({titles[r['section']]})*" for r in brief["reasons"])
+    show = st.success if brief["verdict"] == "good_candidate" else st.warning
+    show(f"**{VERDICTS[brief['verdict']]}**\n\n{reasons}")
+
+    facts = brief["facts"]
+    columns = st.columns(4)
+    columns[0].metric("Last commit", facts["last_commit_date"])
+    columns[1].metric("Commits, prior year", f"{facts['commits_last_year']:,}")
+    columns[2].metric("Authors, prior year", facts["authors_last_year"])
+    columns[3].metric("Test / source files", f"{facts['test_files']} / {facts['source_files']}")
+    st.caption(
+        "Numbers come from git, and the prior year is counted back from the last commit. The verdict is written by a model "
+        "from the cited findings below. "
+        f"{format_latency(brief['total_latency_ms'])} · {brief['token_usage']['total_tokens']:,} tokens"
+    )
+    for section in brief["sections"]:
+        st.subheader(section["title"])
+        if section["error"] or section["result"]["abstained"]:
+            st.info(section_text(section), icon=":material/block:")
+        else:
+            st.markdown(section_text(section))
+        if section["result"]:
+            show_trace(section["result"])
+            show_sources(section["result"])
+
+
+def brief_page(repo: dict) -> None:
+    key, repo_id, sha = repo_key(repo), repo["repo_id"], repo["commit_sha"]
+    brief = st.session_state.briefs.get(key)
+    st.caption(
+        "Should you adopt this library? The agent investigates six areas and cites the evidence "
+        "for each, or says when there is none."
+    )
+    left, right, _ = st.columns([2, 2, 3])
+    label = "Write it again" if brief else "Write the brief"
+    clicked = left.button(label, type="secondary" if brief else "primary", width="stretch")
+    if brief:
+        right.download_button(
+            "Download as Markdown",
+            brief_markdown(brief),
+            file_name=f"{repo_id}-adoption-brief.md",
+            mime="text/markdown",
+            width="stretch",
+        )
+    if clicked:
+        live = st.empty()
+        try:
+            with live.container():
+                st.session_state.briefs[key] = write_brief(repo_id, sha, refresh=bool(brief))
+        except ApiError as exc:
+            live.empty()
+            st.error(str(exc), icon=":material/error:")
+        else:
+            st.rerun()
+    if brief:
+        show_brief(brief)
 
 
 def index_repository(url: str, branch: str) -> None:
@@ -150,6 +230,7 @@ st.set_page_config(
 )
 st.session_state.setdefault("indexed", {})
 st.session_state.setdefault("history", {})
+st.session_state.setdefault("briefs", {})
 
 repos: dict[str, dict] = {}
 demo_error = None
@@ -208,6 +289,13 @@ st.markdown(
     f"[`{sha[:12]}`]({commit_url(repo_id, sha)}), and every source is checked against it. "
     "Each question is answered on its own."
 )
+
+page = st.segmented_control(
+    "View", ["Ask", "Adoption brief"], default="Ask", label_visibility="collapsed"
+)
+if page == "Adoption brief":
+    brief_page(repo)
+    st.stop()
 
 history = st.session_state.history.setdefault(selected, [])
 query = None
