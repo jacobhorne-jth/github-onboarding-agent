@@ -1,6 +1,7 @@
 from .dataset import Question
 from .metrics import Record, cost_usd, grade, refused, summarize
 
+SPLIT_TITLES = {"dev": "Dev", "held_out": "Held-out"}
 SYSTEM_TITLES = {"baseline": "Single-shot baseline", "agent": "Agent"}
 
 _ROWS = [
@@ -15,6 +16,18 @@ _ROWS = [
 
 
 def build_report(meta: dict, questions: list[Question], records: list[Record]) -> dict:
+    splits = {}
+    for split in SPLIT_TITLES:
+        chosen = [q for q in questions if q.split == split]
+        ids = {q.id for q in chosen}
+        if chosen:
+            splits[split] = _build_split(
+                meta, chosen, [r for r in records if r.question_id in ids]
+            )
+    return {"meta": meta, "splits": splits}
+
+
+def _build_split(meta: dict, questions: list[Question], records: list[Record]) -> dict:
     by_id = {q.id: q for q in questions}
     systems = [name for name in SYSTEM_TITLES if any(r.system == name for r in records)]
     categories = list(dict.fromkeys(q.category for q in questions))
@@ -26,7 +39,7 @@ def build_report(meta: dict, questions: list[Question], records: list[Record]) -
         ]
 
     return {
-        "meta": meta,
+        "size": len(questions),
         "summary": {name: summarize(by_id, select(name), meta["model"]) for name in systems},
         "categories": {
             category: {name: _tally(by_id, select(name, category)) for name in systems}
@@ -34,7 +47,9 @@ def build_report(meta: dict, questions: list[Question], records: list[Record]) -
         },
         "questions": [
             {
-                **question.model_dump(include={"id", "repo_id", "category", "query", "answerable", "key_facts"}),
+                **question.model_dump(
+                    include={"id", "repo_id", "category", "query", "answerable", "key_facts"}
+                ),
                 "results": {
                     r.system: _detail(question, r, meta["model"])
                     for r in records
@@ -92,27 +107,29 @@ def _show_cost(cost: float | None) -> str:
 
 def summary_table(report: dict) -> str:
     """The headline table, ready to paste into the README."""
-    systems = report["summary"]
-    lines = [
-        "| Metric | " + " | ".join(SYSTEM_TITLES[name] for name in systems) + " |",
-        "|---|" + "---:|" * len(systems),
-    ]
+    columns = {
+        f"{SPLIT_TITLES[split]}: {SYSTEM_TITLES[system].lower()}": summary
+        for split, data in report["splits"].items()
+        for system, summary in data["summary"].items()
+    }
+    lines = ["| Metric | " + " | ".join(columns) + " |", "|---|" + "---:|" * len(columns)]
 
     def row(title: str, cells: list[str]) -> None:
         lines.append(f"| {title} | " + " | ".join(cells) + " |")
 
+    summaries = columns.values()
     for title, key in _ROWS:
-        row(title, [_show_ratio(s[key]) for s in systems.values()])
-    row("Median latency", [_show_seconds(s["latency_ms"], "p50") for s in systems.values()])
-    row("95th percentile latency", [_show_seconds(s["latency_ms"], "p95") for s in systems.values()])
-    row("Mean cost per question", [_show_cost(s["cost_usd_mean"]) for s in systems.values()])
-    if any(s["failed"] for s in systems.values()):
-        row("Failed questions (not scored)", [str(s["failed"]) for s in systems.values()])
+        row(title, [_show_ratio(s[key]) for s in summaries])
+    row("Median latency", [_show_seconds(s["latency_ms"], "p50") for s in summaries])
+    row("95th percentile latency", [_show_seconds(s["latency_ms"], "p95") for s in summaries])
+    row("Mean cost per question", [_show_cost(s["cost_usd_mean"]) for s in summaries])
+    if any(s["failed"] for s in summaries):
+        row("Failed questions (not scored)", [str(s["failed"]) for s in summaries])
     return "\n".join(lines)
 
 
 def to_markdown(report: dict) -> str:
-    meta, systems = report["meta"], list(report["summary"])
+    meta = report["meta"]
     parts = ["# Evaluation report", ""]
     if not meta["complete"]:
         parts += [
@@ -124,31 +141,13 @@ def to_markdown(report: dict) -> str:
         f"{meta['questions_run']} questions ({meta['unanswerable']} unanswerable) on {meta['date']}. "
         f"Answers: `{meta['model']}`. Judge: `{meta['judge_model']}`. Code: `{meta['code_version']}`.",
         "",
+        "Dev questions were used to find and fix weaknesses in the agent, so those scores are "
+        "partly tuned. Held-out questions were written before the fixes and did not guide them.",
+        "",
         summary_table(report),
-        "",
-        "## Correct answers by category",
-        "",
-        "| Category | " + " | ".join(SYSTEM_TITLES[s] for s in systems) + " |",
-        "|---|" + "---:|" * len(systems),
     ]
-    for category, tallies in report["categories"].items():
-        cells = [f"{tallies[s]['correct']}/{tallies[s]['total']}" for s in systems]
-        parts.append(f"| {category} | " + " | ".join(cells) + " |")
-
-    parts += [
-        "",
-        "## Every question",
-        "",
-        "| Question | " + " | ".join(SYSTEM_TITLES[s] for s in systems) + " |",
-        "|---|" + "---|" * len(systems),
-    ]
-    for question in report["questions"]:
-        cells = []
-        for system in systems:
-            result = question["results"].get(system, {"error": "Not run."})
-            cells.append(_cell(result))
-        parts.append(f"| {question['query']} | " + " | ".join(cells) + " |")
-
+    for split, data in report["splits"].items():
+        parts += _split_details(SPLIT_TITLES[split], data)
     parts += [
         "",
         "## How to read this",
@@ -158,11 +157,27 @@ def to_markdown(report: dict) -> str:
         "- **Cited statements fully supported** is judged from the cited text alone. Partial support does not count.",
         "- The baseline keeps the original queries, ranking and prompt, but uses the improved index. Its prompt asks for a fixed onboarding outline and never mentions refusing.",
         "- Latency is measured one question at a time. Cost uses list prices without caching discounts, and excludes the judge.",
-        "- The set is small, so a difference of a few questions can be chance. `report.json` has 95% intervals for every ratio.",
+        "- The sets are small, so a difference of a few questions can be chance. `report.json` has 95% intervals for every ratio.",
         "- A model did the grading. Check a sample of verdicts in `report.json` by hand before relying on them.",
         "",
     ]
     return "\n".join(parts)
+
+
+def _split_details(title: str, data: dict) -> list[str]:
+    systems = list(data["summary"])
+    header = " | ".join(SYSTEM_TITLES[s] for s in systems)
+    parts = ["", f"## {title}: correct answers by category", "", f"| Category | {header} |",
+             "|---|" + "---:|" * len(systems)]
+    for category, tallies in data["categories"].items():
+        cells = [f"{tallies[s]['correct']}/{tallies[s]['total']}" for s in systems]
+        parts.append(f"| {category} | " + " | ".join(cells) + " |")
+    parts += ["", f"## {title}: every question", "", f"| Question | {header} |",
+              "|---|" + "---|" * len(systems)]
+    for question in data["questions"]:
+        cells = [_cell(question["results"].get(s, {"error": "Not run."})) for s in systems]
+        parts.append(f"| {question['query']} | " + " | ".join(cells) + " |")
+    return parts
 
 
 def _cell(result: dict) -> str:

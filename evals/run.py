@@ -3,6 +3,7 @@
     python -m evals.run --check     verify the ground truth, no keys needed
     python -m evals.run --smoke     3 questions, to test the setup
     python -m evals.run             all questions
+    python -m evals.run --split dev       only the questions used to improve the agent
     python -m evals.run --store memory    index locally instead of using Pinecone
 
 Answers are saved as they arrive, so an interrupted run continues where it stopped.
@@ -190,6 +191,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Evaluate the agent against the baseline.")
     parser.add_argument("--check", action="store_true", help="only verify the ground truth")
     parser.add_argument("--smoke", action="store_true", help="run 3 questions")
+    parser.add_argument("--split", choices=["dev", "held_out"], help="run only this split")
     parser.add_argument("--ids", nargs="+", help="run only these question ids")
     parser.add_argument("--systems", nargs="+", choices=["agent", "baseline"], default=["baseline", "agent"])
     parser.add_argument("--store", choices=["pinecone", "memory"], default="pinecone")
@@ -198,7 +200,9 @@ def main() -> int:
     args = parser.parse_args()
 
     every = load_questions()
-    wanted = args.ids or (SMOKE_IDS if args.smoke else [q.id for q in every])
+    wanted = args.ids or (
+        SMOKE_IDS if args.smoke else [q.id for q in every if args.split in (None, q.split)]
+    )
     questions = [q for q in every if q.id in wanted]
     if unknown := set(wanted) - {q.id for q in every}:
         parser.error(f"unknown question ids: {', '.join(sorted(unknown))}")

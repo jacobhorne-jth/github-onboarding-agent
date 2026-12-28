@@ -28,7 +28,8 @@
           "file_path": "src/click/core.py",
           "text": "return ctx.invoke(self.callback, **ctx.params)"
         }
-      ]
+      ],
+      "split": "dev"
     },
     {
       "id": "click-runner-isolation",
@@ -58,7 +59,8 @@
           "file_path": "src/click/testing.py",
           "text": "sys.stdout = old_stdout"
         }
-      ]
+      ],
+      "split": "dev"
     },
     {
       "id": "click-value-precedence",
@@ -80,7 +82,8 @@
           "file_path": "src/click/core.py",
           "text": "source = ParameterSource.DEFAULT_MAP"
         }
-      ]
+      ],
+      "split": "dev"
     },
     {
       "id": "click-auto-envvar",
@@ -101,7 +104,8 @@
           "file_path": "src/click/core.py",
           "text": "rv = super().resolve_envvar_value(ctx)"
         }
-      ]
+      ],
+      "split": "dev"
     },
     {
       "id": "click-exit-codes",
@@ -122,7 +126,8 @@
           "file_path": "src/click/exceptions.py",
           "text": "exit_code: t.ClassVar[int] = 2"
         }
-      ]
+      ],
+      "split": "dev"
     },
     {
       "id": "click-standalone-mode",
@@ -143,7 +148,8 @@
           "file_path": "src/click/core.py",
           "text": "report, exit_code = e.show, e.exit_code"
         }
-      ]
+      ],
+      "split": "dev"
     },
     {
       "id": "click-chain-mode",
@@ -168,7 +174,8 @@
           "file_path": "src/click/core.py",
           "text": "return _process_result(rv)"
         }
-      ]
+      ],
+      "split": "dev"
     },
     {
       "id": "click-intrange-clamp",
@@ -189,7 +196,8 @@
           "file_path": "src/click/types.py",
           "text": "{value} is not in the range {range}."
         }
-      ]
+      ],
+      "split": "dev"
     },
     {
       "id": "click-completion-shells",
@@ -210,7 +218,8 @@
           "file_path": "src/click/shell_completion.py",
           "text": "def add_completion_class("
         }
-      ]
+      ],
+      "split": "dev"
     },
     {
       "id": "click-confirmation-option",
@@ -231,7 +240,8 @@
           "file_path": "src/click/decorators.py",
           "text": "ctx.abort()"
         }
-      ]
+      ],
+      "split": "dev"
     },
     {
       "id": "click-password-option",
@@ -257,7 +267,8 @@
           "file_path": "src/click/decorators.py",
           "text": "kwargs.setdefault(\"hide_input\", True)"
         }
-      ]
+      ],
+      "split": "dev"
     },
     {
       "id": "click-parser-removal",
@@ -279,7 +290,8 @@
           "file_path": "CHANGES.md",
           "text": "Use `optparse` from the standard library if you need the old parser."
         }
-      ]
+      ],
+      "split": "dev"
     },
     {
       "id": "click-runner-capture",
@@ -305,7 +317,8 @@
           "file_path": "src/click/testing.py",
           "text": "is not supported on Windows. Use 'sys'."
         }
-      ]
+      ],
+      "split": "dev"
     },
     {
       "id": "click-python-support",
@@ -326,7 +339,8 @@
           "file_path": "CHANGES.md",
           "text": "Drop support for Python 3.10."
         }
-      ]
+      ],
+      "split": "dev"
     },
     {
       "id": "click-history-context-settings",
@@ -338,7 +352,8 @@
         "It was added on 2026-11-06 (November 2026)",
         "The commit author is Rowlando13"
       ],
-      "evidence_commit": "fdb65f4809719580436acb067410cec64433e5de"
+      "evidence_commit": "fdb65f4809719580436acb067410cec64433e5de",
+      "split": "dev"
     },
     {
       "id": "itsd-verify-signature",
@@ -364,7 +379,8 @@
           "file_path": "src/itsdangerous/signer.py",
           "text": "if self.algorithm.verify_signature(key, value, sig):"
         }
-      ]
+      ],
+      "split": "dev"
     },
     {
       "id": "itsd-key-rotation",
@@ -386,7 +402,8 @@
           "file_path": "src/itsdangerous/signer.py",
           "text": "oldest to newest. The newest (last) key is used for signing."
         }
-      ]
+      ],
+      "split": "dev"
     },
     {
       "id": "itsd-expired-token",
@@ -412,7 +429,8 @@
           "file_path": "src/itsdangerous/timed.py",
           "text": "expired. Do not try the next signer."
         }
-      ]
+      ],
+      "split": "dev"
     },
     {
       "id": "itsd-future-timestamp",
@@ -428,7 +446,8 @@
           "file_path": "src/itsdangerous/timed.py",
           "text": "if age < 0:"
         }
-      ]
+      ],
+      "split": "dev"
     },
     {
       "id": "itsd-signer-defaults",
@@ -449,7 +468,8 @@
           "file_path": "src/itsdangerous/signer.py",
           "text": "default_key_derivation: str = \"django-concat\""
         }
-      ]
+      ],
+      "split": "dev"
     },
     {
       "id": "itsd-custom-serializer",
@@ -470,7 +490,8 @@
           "file_path": "src/itsdangerous/serializer.py",
           "text": "default_serializer: _PDataSerializer[t.Any] = json"
         }
-      ]
+      ],
+      "split": "dev"
     },
     {
       "id": "itsd-url-safe-format",
@@ -492,7 +513,8 @@
           "file_path": "src/itsdangerous/url_safe.py",
           "text": "base64d = b\".\" + base64d"
         }
-      ]
+      ],
+      "split": "dev"
     },
     {
       "id": "itsd-separator-rule",
@@ -513,7 +535,8 @@
           "file_path": "src/itsdangerous/signer.py",
           "text": "contained in the signature itself. ASCII letters,"
         }
-      ]
+      ],
+      "split": "dev"
     },
     {
       "id": "itsd-fallback-signers",
@@ -534,7 +557,8 @@
           "file_path": "src/itsdangerous/serializer.py",
           "text": "for fallback in self.fallback_signers:"
         }
-      ]
+      ],
+      "split": "dev"
     },
     {
       "id": "itsd-exception-hierarchy",
@@ -555,7 +579,8 @@
           "file_path": "src/itsdangerous/exc.py",
           "text": "class BadPayload(BadData):"
         }
-      ]
+      ],
+      "split": "dev"
     },
     {
       "id": "itsd-lazy-sha1",
@@ -572,7 +597,8 @@
           "file_path": "src/itsdangerous/signer.py",
           "text": "SHA-1, in which case the import and use as a default would fail before the"
         }
-      ]
+      ],
+      "split": "dev"
     },
     {
       "id": "itsd-history-version-attribute",
@@ -584,7 +610,8 @@
         "It was removed on 2025-05-28 (May 2025)",
         "The commit author is David Lord"
       ],
-      "evidence_commit": "4bb03cd"
+      "evidence_commit": "4bb03cd",
+      "split": "dev"
     },
     {
       "id": "click-no-graphql",
@@ -592,7 +619,8 @@
       "category": "unanswerable",
       "query": "How does Click's built-in GraphQL server resolve queries?",
       "answerable": false,
-      "absent_pattern": "graphql"
+      "absent_pattern": "graphql",
+      "split": "dev"
     },
     {
       "id": "click-no-oauth",
@@ -600,7 +628,8 @@
       "category": "unanswerable",
       "query": "Where does Click implement the OAuth login flow for commands?",
       "answerable": false,
-      "absent_pattern": "oauth|openid"
+      "absent_pattern": "oauth|openid",
+      "split": "dev"
     },
     {
       "id": "click-no-telemetry",
@@ -608,7 +637,8 @@
       "category": "unanswerable",
       "query": "How do I turn off the usage telemetry that Click sends?",
       "answerable": false,
-      "absent_pattern": "telemetry|analytics"
+      "absent_pattern": "telemetry|analytics",
+      "split": "dev"
     },
     {
       "id": "click-no-nushell",
@@ -616,7 +646,8 @@
       "category": "unanswerable",
       "query": "How does Click generate its completion script for Nushell?",
       "answerable": false,
-      "absent_pattern": "nushell"
+      "absent_pattern": "nushell",
+      "split": "dev"
     },
     {
       "id": "itsd-no-rsa",
@@ -624,7 +655,8 @@
       "category": "unanswerable",
       "query": "Where is RSA public key signing implemented?",
       "answerable": false,
-      "absent_pattern": "\\brsa\\b|ed25519|ecdsa|public.key"
+      "absent_pattern": "\\brsa\\b|ed25519|ecdsa|public.key",
+      "split": "dev"
     },
     {
       "id": "itsd-no-encryption",
@@ -632,7 +664,8 @@
       "category": "unanswerable",
       "query": "Which cipher does the library use to encrypt payloads?",
       "answerable": false,
-      "absent_pattern": "encrypt|cipher|fernet"
+      "absent_pattern": "encrypt|cipher|fernet",
+      "split": "dev"
     },
     {
       "id": "itsd-no-revocation",
@@ -640,7 +673,8 @@
       "category": "unanswerable",
       "query": "How does the token revocation list work?",
       "answerable": false,
-      "absent_pattern": "revoke|revocation|blacklist|blocklist|denylist"
+      "absent_pattern": "revoke|revocation|blacklist|blocklist|denylist",
+      "split": "dev"
     },
     {
       "id": "itsd-no-rate-limit",
@@ -648,7 +682,224 @@
       "category": "unanswerable",
       "query": "How is rate limiting of failed signature checks configured?",
       "answerable": false,
-      "absent_pattern": "rate.limit|throttl"
+      "absent_pattern": "rate.limit|throttl",
+      "split": "dev"
+    },
+    {
+      "id": "click-unknown-command",
+      "repo_id": "pallets_click",
+      "category": "flow",
+      "query": "What happens when a user types a subcommand that does not exist?",
+      "answerable": true,
+      "key_facts": [
+        "Click raises NoSuchCommand (a usage error)",
+        "The error message suggests similar command names when there are close matches"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/click/core.py",
+          "text": "raise NoSuchCommand("
+        },
+        {
+          "file_path": "src/click/exceptions.py",
+          "text": "possibilities_ = get_close_matches(command_name, possibilities)"
+        }
+      ],
+      "split": "held_out"
+    },
+    {
+      "id": "click-command-collection",
+      "repo_id": "pallets_click",
+      "category": "flow",
+      "query": "How does CommandCollection find a command, and does it run the callback of the group the command came from?",
+      "answerable": true,
+      "key_facts": [
+        "It looks for the command on the collection itself first, then in each source in order",
+        "The source group's callback is not invoked"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/click/core.py",
+          "text": "is not found on this group, each registered source is checked in order."
+        },
+        {
+          "file_path": "src/click/core.py",
+          "text": "is not invoked when invoking its commands. In other words, this \"flattens\""
+        }
+      ],
+      "split": "held_out"
+    },
+    {
+      "id": "click-runner-debugger",
+      "repo_id": "pallets_click",
+      "category": "detail",
+      "query": "Can I use breakpoint() in a command that runs under CliRunner?",
+      "answerable": true,
+      "key_facts": [
+        "Yes, because pdb is patched to use the real terminal streams (sys.__stdin__ and sys.__stdout__) during isolation",
+        "Output from click.echo is still captured"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/click/testing.py",
+          "text": "stdin = sys.__stdin__"
+        },
+        {
+          "file_path": "src/click/testing.py",
+          "text": "``click.echo`` output is still captured normally."
+        }
+      ],
+      "split": "held_out"
+    },
+    {
+      "id": "click-runner-exceptions",
+      "repo_id": "pallets_click",
+      "category": "detail",
+      "query": "What does CliRunner.invoke do when the command raises an unexpected exception?",
+      "answerable": true,
+      "key_facts": [
+        "By default the exception is caught and stored on the result with exit code 1",
+        "With catch_exceptions=False the exception is raised to the caller"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/click/testing.py",
+          "text": "if not catch_exceptions:"
+        },
+        {
+          "file_path": "src/click/testing.py",
+          "text": "exception = e"
+        }
+      ],
+      "split": "held_out"
+    },
+    {
+      "id": "click-history-powershell",
+      "repo_id": "pallets_click",
+      "category": "history",
+      "query": "Who first added the PowerShell completion class, and when?",
+      "answerable": true,
+      "key_facts": [
+        "The commit author is Zhihua Lai",
+        "It was added on 2026-06-26 (June 2026)"
+      ],
+      "evidence_commit": "27b3ee2633f80aeb04d6e15c2fb3c91542efa32b",
+      "split": "held_out"
+    },
+    {
+      "id": "itsd-bad-payload",
+      "repo_id": "pallets_itsdangerous",
+      "category": "flow",
+      "query": "What happens when the signature is valid but the payload cannot be deserialized?",
+      "answerable": true,
+      "key_facts": [
+        "load_payload raises BadPayload",
+        "The original exception is available as original_error"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/itsdangerous/serializer.py",
+          "text": "raise BadPayload("
+        },
+        {
+          "file_path": "src/itsdangerous/serializer.py",
+          "text": "original_error=e,"
+        }
+      ],
+      "split": "held_out"
+    },
+    {
+      "id": "itsd-loads-unsafe",
+      "repo_id": "pallets_itsdangerous",
+      "category": "detail",
+      "query": "What does loads_unsafe return, and when is it dangerous?",
+      "answerable": true,
+      "key_facts": [
+        "It returns a tuple of whether the signature is valid and the payload",
+        "It is dangerous with serializers that can be exploited, such as pickle, because the payload is loaded without a valid signature"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/itsdangerous/serializer.py",
+          "text": "serializer works. The return value is ``(signature_valid,"
+        },
+        {
+          "file_path": "src/itsdangerous/serializer.py",
+          "text": "module is not exploitable (for example, do not use it with a"
+        }
+      ],
+      "split": "held_out"
+    },
+    {
+      "id": "itsd-key-derivation",
+      "repo_id": "pallets_itsdangerous",
+      "category": "detail",
+      "query": "Which key derivation methods does Signer.derive_key support, and what does \"none\" do?",
+      "answerable": true,
+      "key_facts": [
+        "It supports concat, django-concat, hmac and none",
+        "With none, the secret key is returned unchanged"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/itsdangerous/signer.py",
+          "text": "elif self.key_derivation == \"none\":"
+        },
+        {
+          "file_path": "src/itsdangerous/signer.py",
+          "text": "return secret_key"
+        }
+      ],
+      "split": "held_out"
+    },
+    {
+      "id": "itsd-timestamp-format",
+      "repo_id": "pallets_itsdangerous",
+      "category": "flow",
+      "query": "How does TimestampSigner add the time to a signed value, and is the timestamp protected from tampering?",
+      "answerable": true,
+      "key_facts": [
+        "It appends the separator and the base64-encoded timestamp to the value",
+        "The signature is computed over the value and the timestamp together, so changing the timestamp invalidates it"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/itsdangerous/timed.py",
+          "text": "timestamp = base64_encode(int_to_bytes(self.get_timestamp()))"
+        },
+        {
+          "file_path": "src/itsdangerous/timed.py",
+          "text": "return value + sep + self.get_signature(value)"
+        }
+      ],
+      "split": "held_out"
+    },
+    {
+      "id": "click-no-retry",
+      "repo_id": "pallets_click",
+      "category": "unanswerable",
+      "query": "How do I set the backoff policy for Click's automatic retries of failed commands?",
+      "answerable": false,
+      "absent_pattern": "backoff|retry|retries",
+      "split": "held_out"
+    },
+    {
+      "id": "click-no-asyncio",
+      "repo_id": "pallets_click",
+      "category": "unanswerable",
+      "query": "How does Click run commands that are defined with async def?",
+      "answerable": false,
+      "absent_pattern": "asyncio|async def",
+      "split": "held_out"
+    },
+    {
+      "id": "itsd-no-redis",
+      "repo_id": "pallets_itsdangerous",
+      "category": "unanswerable",
+      "query": "How do I configure the Redis store that keeps issued tokens?",
+      "answerable": false,
+      "absent_pattern": "\\bredis\\b|memcache",
+      "split": "held_out"
     }
   ]
 }

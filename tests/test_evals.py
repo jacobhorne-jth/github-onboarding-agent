@@ -18,7 +18,7 @@ READ = call("read_file_range", file_path="src/greeter.py", start_line=3, end_lin
 
 def question(snapshot, **changes):
     fields = dict(
-        id="q1", repo_id=snapshot.repo_id, commit_sha=snapshot.commit_sha, category="flow",
+        id="q1", repo_id=snapshot.repo_id, commit_sha=snapshot.commit_sha, split="dev", category="flow",
         query="What does greet do?", answerable=True, key_facts=["It greets", "It uses the name"],
     )
     return Question(**fields | changes)
@@ -51,18 +51,23 @@ class FakeJudge:
         return {"claims": claims}, 10, 5
 
 
-def test_question_set_is_balanced_and_complete():
-    questions = load_questions()
-    unanswerable = [q for q in questions if not q.answerable]
-    assert 30 <= len(questions) <= 35 and len(unanswerable) == 8
-    assert len({q.id for q in questions}) == len(questions)
-    assert {q.repo_id for q in unanswerable} == {"pallets_click", "pallets_itsdangerous"}
-    assert set(SMOKE_IDS) <= {q.id for q in questions}
+@pytest.mark.parametrize("split, size, unanswerable", [("dev", 35, 8), ("held_out", 12, 3)])
+def test_question_set_is_balanced_and_complete(split, size, unanswerable):
+    questions = [q for q in load_questions() if q.split == split]
+    assert len(questions) == size
+    assert sum(not q.answerable for q in questions) == unanswerable
+    for repo_id in ("pallets_click", "pallets_itsdangerous"):
+        assert {q.answerable for q in questions if q.repo_id == repo_id} == {True, False}
     for q in questions:
         if q.answerable:
             assert q.key_facts and (q.evidence or q.evidence_commit)
         else:
             assert q.absent_pattern and not q.key_facts
+
+
+def test_question_ids_are_unique():
+    ids = [q.id for q in load_questions()]
+    assert len(set(ids)) == len(ids) and set(SMOKE_IDS) <= set(ids)
 
 
 def test_ground_truth_check_finds_mistakes(snapshot):
@@ -214,7 +219,7 @@ def test_small_helpers():
 
 
 def test_full_run_resumes_and_reports(snapshot, store, repos_dir, tmp_path, monkeypatch):
-    questions = [question(snapshot), question(snapshot, id="q2", answerable=False, key_facts=[], query="Kafka?")]
+    questions = [question(snapshot), question(snapshot, id="q2", answerable=False, key_facts=[], query="Kafka?", split="held_out")]
     settings = Settings(repos_dir=repos_dir)
     model = ScriptedModel("- It greets people by name [S1]")
     agent_model = ScriptedModel(
@@ -240,11 +245,11 @@ def test_full_run_resumes_and_reports(snapshot, store, repos_dir, tmp_path, monk
         questions, 2, ["baseline", "agent"], resumed, settings, "judge", tmp_path, "report"
     )
     assert report["meta"]["complete"]
-    assert report["summary"]["agent"]["abstention_recall"]["value"] == 1.0
-    assert report["summary"]["baseline"]["abstention_recall"]["value"] == 0.0
+    assert report["splits"]["held_out"]["summary"]["agent"]["abstention_recall"]["value"] == 1.0
+    assert report["splits"]["held_out"]["summary"]["baseline"]["abstention_recall"]["value"] == 0.0
     assert json.loads((tmp_path / "report.json").read_text()) == report
     markdown = (tmp_path / "report.md").read_text()
-    assert "| Fully correct answers | 100% (1/1) | 100% (1/1) |" in markdown
+    assert "| Fully correct answers | 100% (1/1) | 100% (1/1) | n/a | n/a |" in markdown
     assert "Partial run" not in markdown and summary_table(report) in markdown
 
 

@@ -80,7 +80,7 @@ Pass `llm=`, `store=` or `embedder=` to replace a service. `agent.vector_store.I
 
 ## Evaluate it
 
-The evaluation asks the agent and the original single-shot pipeline the same 35 questions about the two demo repositories. Eight ask about features that do not exist.
+The evaluation asks the agent and the original single-shot pipeline the same 47 questions about the two demo repositories. Eleven ask about features that do not exist. The 35 dev questions were used to improve the agent. The 12 held-out questions were written before those changes and only used to measure them.
 
 ```bash
 python -m evals.run --check    # verify the reference answers against the code, no keys needed

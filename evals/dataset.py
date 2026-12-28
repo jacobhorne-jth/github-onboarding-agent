@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -18,9 +19,12 @@ class Anchor(BaseModel):
 
 
 class Question(BaseModel):
+    """Dev questions guided changes to the agent. Held-out questions never did."""
+
     id: str
     repo_id: str
     commit_sha: str
+    split: Literal["dev", "held_out"]
     category: str
     query: str
     answerable: bool
