@@ -88,17 +88,42 @@ Pass `on_event=` to receive each step as it happens, and `llm=`, `store=` or `em
 
 ## Evaluate it
 
-The evaluation asks the agent and the original single-shot pipeline the same 47 questions about the two demo repositories. Eleven ask about features that do not exist. The 35 dev questions were used to improve the agent. The 12 held-out questions were written before those changes and only used to measure them.
+The evaluation asks the agent and the original single-shot pipeline the same 77 questions about the five demo repositories. Twenty ask about features that do not exist.
+
+- **Dev** (35 questions, Click and ItsDangerous) was used to improve the agent.
+- **Held-out** (12 questions, the same two) was written before those changes and only used to measure them.
+- **New repos** (30 questions) covers three repositories added after the agent was finished: G2's [query_builders](https://github.com/g2crowd/query_builders) (Ruby), [ViewComponent](https://github.com/ViewComponent/view_component) (Ruby) and [autoevals](https://github.com/braintrustdata/autoevals) (TypeScript and Python). The questions were committed before the agent was run on them.
 
 ```bash
 python -m evals.run --check    # verify the reference answers against the code, no keys needed
 python -m evals.run --smoke    # 3 questions, to test the setup
+python -m evals.run --split new_repos    # one question set
 python -m evals.run            # everything
 ```
 
 It measures correctness against key facts, whether cited code supports each statement, abstention precision and recall, latency and cost. A separate model does the grading and is not told which system wrote an answer. Results are written to `evals/results/report.md` and `report.json`. An interrupted run continues where it stopped.
 
 ### Results
+
+**Repositories the agent had not seen**
+
+| Metric | New repos: baseline | New repos: agent |
+|---|---:|---:|
+| Fully correct answers | 33% (7/21) | 71% (15/21) |
+| Key facts covered | 40% (18/45) | 78% (35/45) |
+| Refusals that were right | 0% (0/4) | 90% (9/10) |
+| Unanswerable questions refused | 0% (0/9) | 100% (9/9) |
+| Cited statements fully supported | 78% (142/183) | 84% (56/67) |
+| Statements with a citation | 61% (183/302) | 100% (67/67) |
+| Median latency | 6.9 s | 10.8 s |
+| Mean cost per question | $0.0008 | $0.0027 |
+
+- The results from the original repositories carry over to Ruby and TypeScript. The difference in fully correct answers is unlikely to be chance (paired p = 0.02), but 21 questions is still a small sample.
+- The agent did worst on ViewComponent, the largest of the three: 3 of 7 fully correct, against 6 of 7 on each of the others. It explained how templates are checked and named instead of how one is chosen.
+- Questions about who added something and when are still weak: 1 of 3 fully correct. It once gave the date of the repository's first commit instead of the commit that added the feature.
+- These scores are for commit `e496fc0`. The answering prompt and tools have not changed since. See the [full report](evals/results/report-new-repos.md).
+
+**Original repositories**
 
 | Metric | Held-out: baseline | Held-out: agent | Dev: baseline | Dev: agent before fixes | Dev: agent |
 |---|---:|---:|---:|---:|---:|

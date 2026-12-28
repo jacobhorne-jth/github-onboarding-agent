@@ -198,6 +198,14 @@ def test_evaluation_page_works_without_the_api(app, monkeypatch, tmp_path):
     assert "67% (18/27)" in table.to_string()
     assert len(app.expander) > 30
     everything = len(app.expander)
+
+    added = {"meta": before["meta"], "splits": {"new_repos": split}}
+    (tmp_path / "report-new-repos.json").write_text(json.dumps(added))
+    app.run()
+    assert not app.exception
+    assert list(app.table[0].value.columns)[1:] == ["New repos: baseline", "New repos: agent"]
+    assert list(app.table[1].value.columns)[-1] == "Dev: agent before fixes"
+
     app.toggle[0].set_value(True).run()
     assert not app.exception and len(app.expander) < everything
 

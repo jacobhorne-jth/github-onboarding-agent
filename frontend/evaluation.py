@@ -8,7 +8,7 @@ import streamlit as st
 from formatting import format_latency, repo_name
 
 RESULTS_DIR = Path(__file__).resolve().parent.parent / "evals" / "results"
-SPLITS = {"held_out": "Held-out", "dev": "Dev"}
+SPLITS = {"new_repos": "New repos", "held_out": "Held-out", "dev": "Dev"}
 SYSTEMS = {"baseline": "baseline", "agent": "agent"}
 RATIOS = {
     "Fully correct answers": "fully_correct",
@@ -63,11 +63,23 @@ def evaluation_page() -> None:
         st.info("No evaluation report has been saved yet. Run `python -m evals.run`.")
         return
     meta = report["meta"]
+    # A full run puts every question set in the main report.
+    added = None if "new_repos" in report["splits"] else load_report("report-new-repos.json")
+    metas = [r["meta"] for r in (report, added) if r]
     st.markdown(
         f"The agent and the original single-shot pipeline answered the same "
-        f"**{meta['questions_run']} questions**, {meta['unanswerable']} of them about features "
-        "that do not exist."
+        f"**{sum(m['questions_run'] for m in metas)} questions**, "
+        f"{sum(m['unanswerable'] for m in metas)} of them about features that do not exist."
     )
+    if added:
+        st.markdown("#### Repositories added after the agent was finished")
+        st.table(metric_rows(report_columns(added, None)))
+        st.caption(
+            f"{added['meta']['questions_run']} questions about three repositories in Ruby, TypeScript "
+            "and Python. They were written before the agent was run on these repositories, and it "
+            f"was not changed afterwards. Graded on {added['meta']['date']}."
+        )
+        st.markdown("#### Original repositories")
     st.table(metric_rows(report_columns(report, load_report("before-fixes.json"))))
     st.caption(
         "Held-out questions were written before the agent was improved and did not guide the "
@@ -78,10 +90,11 @@ def evaluation_page() -> None:
 
     st.subheader("Every question")
     left, right = st.columns(2)
-    splits = [split for split in SPLITS if split in report["splits"]]
+    results_by_split = report["splits"] | (added["splits"] if added else {})
+    splits = [split for split in SPLITS if split in results_by_split]
     split = left.selectbox("Question set", splits, format_func=SPLITS.get)
     only_misses = right.toggle("Only questions the agent did not get right")
-    for question in report["splits"][split]["questions"]:
+    for question in results_by_split[split]["questions"]:
         results = question["results"]
         grades = {system: results.get(system, {}).get("grade") for system in SYSTEMS}
         if only_misses and grades["agent"] == "correct":
