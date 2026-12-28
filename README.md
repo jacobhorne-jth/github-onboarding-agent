@@ -53,6 +53,8 @@ Create the Pinecone index and load the demo repositories. This is needed once:
 python -m scripts.index_demos --create-index
 ```
 
+To index repositories of your own, set `ALLOW_PUBLIC_INGEST=true` in `.env`. It is off by default.
+
 Start the API and the UI in two terminals:
 
 ```bash
@@ -123,9 +125,9 @@ The baseline is the project's original single-shot pipeline on the improved inde
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /health` | Liveness, and whether keys are set |
+| `GET /health` | Liveness, whether keys are set, and whether indexing is allowed |
 | `GET /demos` | Demo repositories, starter questions and index status |
-| `POST /ingest` | Start indexing a public GitHub repository; returns a job |
+| `POST /ingest` | Start indexing a public GitHub repository; returns a job. Needs `ALLOW_PUBLIC_INGEST=true` |
 | `GET /ingest/{job_id}` | Indexing progress and result |
 | `POST /chat` | Ask a question about an indexed commit |
 | `POST /chat/stream` | The same, sending each agent step as a JSON line |
@@ -137,15 +139,27 @@ Errors have the form `{"error": {"code": "...", "message": "..."}}`.
 
 **API on Render or Railway.** Create a web service from this repository using the `Dockerfile`. Set `PINECONE_API_KEY` and `OPENAI_API_KEY`, and use `/health` as the health check. The image includes the embedding model and the demo clones. Run a single instance, because indexing jobs are kept in memory.
 
-**UI on Streamlit Community Cloud.** Point it at `frontend/streamlit_app.py` and add a secret:
+**UI on Streamlit Community Cloud.** Point it at `frontend/streamlit_app.py` and add two secrets:
 
 ```toml
 BACKEND_URL = "https://your-api.example.com"
+UI_SECRET = "a long random value, the same as on the API"
 ```
 
 Run `python -m scripts.index_demos --create-index` once from your machine with the same Pinecone key.
 
-The API has no authentication, so anyone with its URL can use your OpenAI and Pinecone quota. Set a spending limit before you share it.
+**Limits.** The API has no login, so these settings protect your quota:
+
+| Setting | Default | Effect |
+|---|---|---|
+| `ALLOW_PUBLIC_INGEST` | `false` | Visitors can only ask about the demo repositories, and cannot index others |
+| `RATE_LIMIT_PER_HOUR` | `20` | Questions and briefs allowed per IP address, counted together. `0` turns it off |
+| `UI_SECRET` | empty | Lets the UI pass on each visitor's address. Without it, all UI visitors share one limit |
+| `TRUSTED_PROXIES`, `UI_TRUSTED_PROXIES` | `0` | How many proxies stand in front of the API and the UI |
+
+Hosting platforms put proxies in front of your app. If visitors on different networks share one limit, raise the matching number by one and try again. Do not set it higher than the real number of proxies, because visitors could then fake their address.
+
+Counts are kept in memory and reset when the server restarts. One person can also use many addresses, so set a spending limit on your OpenAI account as well.
 
 ## Tests
 

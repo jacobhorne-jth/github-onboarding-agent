@@ -1,10 +1,11 @@
 import threading
 from collections import OrderedDict
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
 from agent.brief import AdoptionBrief, generate_adoption_brief
 
+from ..access import check_query
 from ..schemas import BriefRequest
 from ..streaming import stream
 
@@ -17,8 +18,9 @@ _lock = threading.Lock()
 
 
 @router.post("/stream")
-def brief_stream(req: BriefRequest):
+def brief_stream(req: BriefRequest, request: Request):
     """Write an adoption brief, sending progress as JSON lines while it runs."""
+    check_query(request, req.repo_id, req.commit_sha)
     key = (req.repo_id, req.commit_sha)
 
     def work(emit) -> AdoptionBrief:

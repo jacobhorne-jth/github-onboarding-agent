@@ -11,12 +11,15 @@ class ApiError(Exception):
 
 
 class Api:
-    def __init__(self, base_url: str):
+    def __init__(self, base_url: str, headers: dict[str, str] | None = None):
         self._base_url = base_url.rstrip("/")
+        self._headers = headers or {}
 
     def _send(self, method: str, path: str, timeout, **kwargs) -> requests.Response:
         try:
-            response = requests.request(method, self._base_url + path, timeout=timeout, **kwargs)
+            response = requests.request(
+                method, self._base_url + path, timeout=timeout, headers=self._headers, **kwargs
+            )
         except requests.Timeout as exc:
             raise ApiError("The server took too long to respond. Try again.") from exc
         except requests.RequestException as exc:
@@ -62,6 +65,9 @@ class Api:
 
     def demos(self) -> list[dict]:
         return self._request("GET", "/demos", timeout=60)
+
+    def public_ingest(self) -> bool:
+        return self._request("GET", "/health", timeout=60)["public_ingest"]
 
     def ask(self, repo_id: str, commit_sha: str, query: str) -> Iterator[tuple[str, dict]]:
         body = {"repo_id": repo_id, "commit_sha": commit_sha, "query": query}

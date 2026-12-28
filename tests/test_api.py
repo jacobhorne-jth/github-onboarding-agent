@@ -4,24 +4,40 @@ import json
 import threading
 import time
 from collections import OrderedDict
+from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from agent import runner
 from agent.brief import AdoptionBrief, BriefSection
 from agent.config import Settings
+from agent.demos import load_demos
 from agent.errors import ModelError, VectorStoreError
 from agent.indexing import namespace_for
 from agent.models import AgentEvent
 from agent.repository import RepoRef
 from agent.vector_store import InMemoryVectorStore
-from backend.app import jobs, streaming
+from backend.app import access, jobs, streaming
 from backend.app.main import app
-from backend.app.routers import brief, demos
+from backend.app.routers import brief, chat, demos
 from tests.fakes import FakeEmbedder, ScriptedModel, call
 
 client = TestClient(app, raise_server_exceptions=False)
+
+
+@pytest.fixture(autouse=True)
+def limits(monkeypatch):
+    """Everything is allowed, and nothing depends on the local .env file."""
+    monkeypatch.setattr(access, "limiter", access.RateLimiter())
+
+    def use(**values):
+        settings = Settings(**{"allow_public_ingest": True, "rate_limit_per_hour": 0} | values)
+        monkeypatch.setattr(access, "get_settings", lambda: settings)
+
+    use()
+    return use
 
 
 @pytest.fixture
@@ -176,3 +192,81 @@ def test_brief_is_saved_unless_a_section_failed(monkeypatch):
         body = {"repo_id": repo_id, "commit_sha": "a" * 40, "refresh": refresh}
         assert json.loads(client.post("/brief/stream", json=body).text)["type"] == "result"
     assert calls == ["a_ok", "a_ok", "a_bad", "a_bad"]
+
+
+def test_public_server_only_serves_the_demos(limits, monkeypatch):
+    limits(allow_public_ingest=False)
+    monkeypatch.setattr(jobs, "start", lambda *_: pytest.fail("Nothing may be indexed"))
+    refused = client.post("/ingest", json={"repo_url": "https://github.com/acme/demo"})
+    assert refused.status_code == 403 and refused.json()["error"]["code"] == "not_allowed"
+
+    asked = []
+    monkeypatch.setattr(chat, "run_onboarding_query", lambda query, repo_id, sha: asked.append(repo_id))
+    demo = load_demos()[0]
+    other = {"repo_id": "acme_demo", "commit_sha": "a" * 40}
+    for repo in (other, {"repo_id": demo.repo_id, "commit_sha": "a" * 40}):
+        assert ask(repo).status_code == 403
+        assert client.post("/chat/stream", json=repo | {"query": "x"}).status_code == 403
+        assert client.post("/brief/stream", json=repo).status_code == 403
+    ask(demo.model_dump())
+    assert asked == [demo.repo_id]
+
+
+def test_questions_and_briefs_share_an_hourly_limit(limits, monkeypatch):
+    limits(rate_limit_per_hour=2)
+    now = [1000.0]
+    monkeypatch.setattr(access.time, "monotonic", lambda: now[0])
+    repo = {"repo_id": "a_b", "commit_sha": "a" * 40}
+    request = SimpleNamespace(headers={}, client=SimpleNamespace(host="1.1.1.1"))
+    access.check_query(request, **repo)
+    now[0] += 600
+    access.check_query(request, **repo)
+    with pytest.raises(HTTPException) as refused:
+        access.check_query(request, **repo)
+    assert refused.value.headers == {"Retry-After": "3001"} and "51 minutes" in refused.value.detail
+    request.client.host = "2.2.2.2"
+    access.check_query(request, **repo)
+    request.client.host = "1.1.1.1"
+    now[0] += 3000
+    access.check_query(request, **repo)
+
+
+def test_every_paid_endpoint_is_limited(limits, monkeypatch):
+    limits(rate_limit_per_hour=1)
+    monkeypatch.setattr(access.limiter, "wait_time", lambda *_: 30)
+    body = {"repo_id": "a_b", "commit_sha": "a" * 40, "query": "x"}
+    for path in ("/chat", "/chat/stream", "/brief/stream"):
+        response = client.post(path, json=body)
+        assert response.status_code == 429 and response.headers["retry-after"] == "31"
+        assert response.json()["error"]["code"] == "rate_limited"
+        assert "in 1 minute." in response.json()["error"]["message"]
+
+
+@pytest.mark.parametrize("headers, settings, expected", [
+    ({"x-forwarded-for": "6.6.6.6"}, {}, "9.9.9.9"),  # not behind a proxy, so it is made up
+    ({"x-forwarded-for": "6.6.6.6, 1.2.3.4"}, {"trusted_proxies": 1}, "1.2.3.4"),
+    ({"x-forwarded-for": "6.6.6.6, 1.2.3.4, 10.0.0.1"}, {"trusted_proxies": 2}, "1.2.3.4"),
+    ({"x-visitor-chain": "1.2.3.4"}, {}, "9.9.9.9"),
+    ({"x-visitor-chain": "1.2.3.4", "x-ui-secret": "wrong"}, {"ui_secret": "s"}, "9.9.9.9"),
+    ({"x-visitor-chain": "1.2.3.4", "x-ui-secret": ""}, {"ui_secret": ""}, "9.9.9.9"),
+    ({"x-visitor-chain": "6.6.6.6, 1.2.3.4, 10.0.0.1", "x-ui-secret": "s"},
+     {"ui_secret": "s", "ui_trusted_proxies": 1}, "1.2.3.4"),
+    ({"x-forwarded-for": "2001:db8:1:2:3::4"}, {"trusted_proxies": 1}, "2001:db8:1:2::/64"),
+    ({"x-forwarded-for": "::ffff:1.2.3.4"}, {"trusted_proxies": 1}, "1.2.3.4"),
+    ({"x-forwarded-for": "nonsense"}, {"trusted_proxies": 1}, "unknown"),
+])
+def test_visitors_cannot_fake_their_address(headers, settings, expected):
+    request = SimpleNamespace(headers=headers, client=SimpleNamespace(host="9.9.9.9"))
+    assert access.visitor(request, Settings(**settings)) == expected
+
+
+def test_old_addresses_are_forgotten(monkeypatch):
+    now = [0.0]
+    monkeypatch.setattr(access, "MAX_TRACKED", 3)
+    monkeypatch.setattr(access.time, "monotonic", lambda: now[0])
+    limiter = access.RateLimiter()
+    for key in "abc":
+        limiter.wait_time(key, 5)
+    now[0] = 4000
+    limiter.wait_time("d", 5)
+    assert list(limiter._seen) == ["d"]

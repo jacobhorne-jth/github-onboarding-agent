@@ -42,8 +42,8 @@ app.include_router(brief.router)
 app.include_router(demos.router)
 
 
-def _error(status: int, code: str, message: str) -> JSONResponse:
-    return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
+def _error(status: int, code: str, message: str, headers: dict | None = None) -> JSONResponse:
+    return JSONResponse({"error": {"code": code, "message": message}}, status, headers)
 
 
 @app.exception_handler(AgentError)
@@ -54,7 +54,8 @@ def handle_agent_error(_request: Request, exc: AgentError):
 
 @app.exception_handler(HTTPException)
 def handle_http_error(_request: Request, exc: HTTPException):
-    return _error(exc.status_code, "http_error", str(exc.detail))
+    code = {403: "not_allowed", 429: "rate_limited"}.get(exc.status_code, "http_error")
+    return _error(exc.status_code, code, str(exc.detail), exc.headers)
 
 
 @app.exception_handler(RequestValidationError)
@@ -71,10 +72,11 @@ def handle_unexpected_error(_request: Request, _exc: Exception):
 
 @app.get("/health")
 def health():
-    """Liveness, plus whether the required keys are set."""
+    """Liveness, whether the required keys are set, and whether anyone may index."""
     settings = get_settings()
     return {
         "ok": True,
         "pinecone_configured": bool(settings.pinecone_api_key),
         "openai_configured": bool(settings.openai_api_key),
+        "public_ingest": settings.allow_public_ingest,
     }

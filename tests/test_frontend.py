@@ -3,6 +3,7 @@ import json
 
 import pytest
 import requests
+import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 from agent.demos import load_demos
@@ -89,7 +90,9 @@ def test_demo_file_is_valid():
 
 @pytest.fixture
 def app(monkeypatch):
+    monkeypatch.delenv("UI_SECRET", raising=False)
     replies = {
+        "/health": {"public_ingest": True},
         "/demos": [{"repo_id": "acme_demo", "commit_sha": SHA, "description": "Demo",
                     "prompts": ["How does it work?"], "ready": True}],
         "/stream": [{"type": "event", "data": EVENT}, {"type": "result", "data": RESULT}],
@@ -111,7 +114,10 @@ def app(monkeypatch):
         def __exit__(self, *_exc):
             pass
 
-    def request(method, url, **_kwargs):
+    sent = []
+
+    def request(method, url, headers, **_kwargs):
+        sent.append(headers)
         reply = replies["/" + url.rsplit("/", 1)[-1]]
         if isinstance(reply, Exception):
             raise reply
@@ -120,10 +126,8 @@ def app(monkeypatch):
     monkeypatch.setattr(requests, "request", request)
     monkeypatch.syspath_prepend("frontend")
     app = AppTest.from_file("../frontend/streamlit_app.py", default_timeout=20)
-    app.replies = replies
-    import streamlit
-
-    streamlit.cache_data.clear()
+    app.replies, app.sent = replies, sent
+    st.cache_data.clear()
     return app
 
 
@@ -196,3 +200,25 @@ def test_evaluation_page_works_without_the_api(app, monkeypatch, tmp_path):
     everything = len(app.expander)
     app.toggle[0].set_value(True).run()
     assert not app.exception and len(app.expander) < everything
+
+
+def test_indexing_is_hidden_when_the_server_does_not_allow_it(app):
+    app.run()
+    assert any(e.label == "Index another repository" for e in app.expander)
+    app.replies["/health"] = {"public_ingest": False}
+    st.cache_data.clear()
+    app.run()
+    assert not app.exception
+    assert not any(e.label == "Index another repository" for e in app.expander)
+
+
+def test_visitor_address_is_sent_only_with_a_secret(app, monkeypatch):
+    app.run()
+    assert app.sent and not any(app.sent)
+    monkeypatch.setenv("UI_SECRET", "s")
+    context = type(st.context)
+    monkeypatch.setattr(context, "headers", property(lambda _: {"X-Forwarded-For": "1.2.3.4"}))
+    monkeypatch.setattr(context, "ip_address", property(lambda _: "10.0.0.1"))
+    app.run()
+    next(b for b in app.button if b.label == "How does it work?").click().run()
+    assert app.sent[-1] == {"X-UI-Secret": "s", "X-Visitor-Chain": "1.2.3.4, 10.0.0.1"}

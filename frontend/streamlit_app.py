@@ -24,19 +24,37 @@ from formatting import (
 STATUS_TEXT = {"queued": "Waiting to start", "fetching": "Fetching the repository"}
 
 
-def backend_url() -> str:
+def setting(name: str, default: str = "") -> str:
     try:
-        return st.secrets["BACKEND_URL"]
+        return st.secrets[name]
     except (KeyError, FileNotFoundError):
-        return os.getenv("BACKEND_URL", "http://127.0.0.1:8000")
+        return os.getenv(name, default)
 
 
-api = Api(backend_url())
+def backend_url() -> str:
+    return setting("BACKEND_URL", "http://127.0.0.1:8000")
+
+
+def visitor_headers() -> dict[str, str]:
+    """Tell the API who is asking, so that visitors do not share one rate limit."""
+    secret = setting("UI_SECRET")
+    if not secret:
+        return {}
+    chain = [st.context.headers.get("X-Forwarded-For"), st.context.ip_address or "127.0.0.1"]
+    return {"X-UI-Secret": secret, "X-Visitor-Chain": ", ".join(filter(None, chain))}
+
+
+api = Api(backend_url(), visitor_headers())
 
 
 @st.cache_data(ttl=300, show_spinner="Connecting to the server")
 def load_demos(_base_url: str) -> list[dict]:
     return api.demos()
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def public_ingest(_base_url: str) -> bool:
+    return api.public_ingest()
 
 
 def repo_key(repo: dict) -> str:
@@ -235,11 +253,13 @@ st.session_state.setdefault("briefs", {})
 
 repos: dict[str, dict] = {}
 demo_error = None
+can_index = False
 try:
     demos = load_demos(backend_url())
     repos = {repo_key(demo): demo for demo in demos if demo["ready"]}
     if not repos:
         demo_error = "The demo repositories are not indexed yet."
+    can_index = public_ingest(backend_url())
 except ApiError as exc:
     demo_error = str(exc)
 repos |= {key: repo for key, repo in st.session_state.indexed.items() if key not in repos}
@@ -261,14 +281,15 @@ with st.sidebar:
     if selected and st.button("Clear questions", icon=":material/delete:", width="stretch"):
         st.session_state.history.pop(selected, None)
 
-    st.divider()
-    with st.expander("Index another repository", expanded=not repos):
-        with st.form("ingest", border=False):
-            url = st.text_input("GitHub URL", placeholder="https://github.com/owner/repo")
-            branch = st.text_input("Branch", placeholder="Default branch")
-            submitted = st.form_submit_button("Index", type="primary", width="stretch")
-        if submitted:
-            index_repository(url, branch)
+    if can_index:
+        st.divider()
+        with st.expander("Index another repository", expanded=not repos):
+            with st.form("ingest", border=False):
+                url = st.text_input("GitHub URL", placeholder="https://github.com/owner/repo")
+                branch = st.text_input("Branch", placeholder="Default branch")
+                submitted = st.form_submit_button("Index", type="primary", width="stretch")
+            if submitted:
+                index_repository(url, branch)
 
 st.title("GitHub Onboarding Agent")
 page = st.segmented_control(
@@ -286,7 +307,8 @@ if demo_error:
         st.rerun()
 
 if not selected:
-    st.info("Index a public GitHub repository from the sidebar to get started.")
+    if can_index:
+        st.info("Index a public GitHub repository from the sidebar to get started.")
     st.stop()
 
 repo = repos[selected]

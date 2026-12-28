@@ -2,7 +2,7 @@ import os
 from functools import lru_cache
 
 from dotenv import load_dotenv
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class Settings(BaseModel):
@@ -20,6 +20,13 @@ class Settings(BaseModel):
 
     max_steps: int = 8
     max_run_seconds: float = 90.0
+
+    # Used by the API
+    allow_public_ingest: bool = False
+    rate_limit_per_hour: int = 20
+    trusted_proxies: int = Field(0, ge=0)
+    ui_trusted_proxies: int = Field(0, ge=0)
+    ui_secret: str = ""
 
 
 @lru_cache

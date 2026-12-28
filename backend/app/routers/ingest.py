@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException
 from agent.repository import RepoRef
 
 from .. import jobs
+from ..access import require_public_ingest
 from ..schemas import IngestJob, IngestRequest
 
 router = APIRouter(prefix="/ingest", tags=["ingest"])
@@ -11,6 +12,7 @@ router = APIRouter(prefix="/ingest", tags=["ingest"])
 @router.post("", response_model=IngestJob, status_code=202)
 def start_ingest(req: IngestRequest):
     """Start indexing in the background. Poll the returned job for progress."""
+    require_public_ingest()
     return jobs.start(RepoRef.from_url(req.repo_url), req.branch)
 
 
