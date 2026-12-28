@@ -16,6 +16,7 @@ class Settings(BaseModel):
 
     repos_dir: str = ".repos"
     git_timeout_s: int = 300
+    max_index_chunks: int = 10_000
 
     max_steps: int = 8
     max_run_seconds: float = 90.0

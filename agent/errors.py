@@ -12,6 +12,10 @@ class InvalidRepositoryError(AgentError):
     code = "invalid_repository"
 
 
+class RepositoryTooLargeError(AgentError):
+    code = "repository_too_large"
+
+
 class RepositoryUnavailableError(AgentError):
     code = "repository_unavailable"
 

@@ -2,6 +2,7 @@ import random
 
 import pytest
 
+from agent.errors import RepositoryTooLargeError
 from agent.indexing import MAX_CHARS, MAX_TOKENS, chunk_file, index_snapshot, namespace_for
 from agent.vector_store import InMemoryVectorStore
 from tests.fakes import FakeEmbedder
@@ -66,3 +67,10 @@ def test_interrupted_indexing_is_retried(snapshot):
     with pytest.raises(RuntimeError):
         index_snapshot(snapshot, store, FakeEmbedder())
     assert store.read_manifest(namespace_for(snapshot.repo_id, snapshot.commit_sha)) is None
+
+
+def test_large_repositories_are_refused_before_embedding(snapshot):
+    embedder = FakeEmbedder()
+    with pytest.raises(RepositoryTooLargeError):
+        index_snapshot(snapshot, InMemoryVectorStore(), embedder, max_chunks=1)
+    assert embedder.documents_embedded == 0

@@ -1,8 +1,17 @@
 import streamlit as st
 import requests
 import os
+import time
 
-BACKEND = st.secrets.get("BACKEND_URL", os.getenv("BACKEND_URL", "http://127.0.0.1:8000"))
+
+def backend_url() -> str:
+    try:
+        return st.secrets["BACKEND_URL"]
+    except (KeyError, FileNotFoundError):
+        return os.getenv("BACKEND_URL", "http://127.0.0.1:8000")
+
+
+BACKEND = backend_url()
 
 st.set_page_config(page_title="GitHub Onboarding Agent", layout="wide")
 st.title("GitHub Onboarding Agent")
@@ -46,22 +55,19 @@ with st.sidebar:
                     r = requests.post(
                         f"{BACKEND}/ingest",
                         json={"repo_url": repo_url.strip()},
-                        timeout=900,
+                        timeout=30,
                     )
-                if r.ok:
-                    data = r.json()
-
-
-                    st.session_state.namespace = data["namespace"]
-                    st.session_state.messages = []  # reset chat when switching repos
-
-                    files_indexed = data.get("files_indexed")
-                    if files_indexed is not None:
-                        st.success(f"Indexed! {files_indexed} files → namespace = {st.session_state.namespace}")
-                    else:
-                        st.success(f"Indexed! namespace = {st.session_state.namespace}")
+                    job = r.json()
+                    while job.get("status") in {"queued", "fetching", "indexing"}:
+                        time.sleep(1)
+                        job = requests.get(f"{BACKEND}/ingest/{job['job_id']}", timeout=30).json()
+                if job.get("status") == "done":
+                    data = job["result"]
+                    set_namespace(f"{data['repo_id']}:{data['commit_sha']}")
+                    st.session_state.messages = []
+                    st.success(f"Indexed {data['files']} files.")
                 else:
-                    st.error(r.text)
+                    st.error(job["error"]["message"])
             except requests.RequestException as e:
                 st.error(f"Request failed: {e}")
             finally:
@@ -101,7 +107,7 @@ for msg in st.session_state.messages:
         if role == "assistant" and msg.get("sources"):
             with st.expander("Sources"):
                 for s in msg["sources"]:
-                    st.write(f"{s['path']} (lines {s['start_line']}-{s['end_line']})")
+                    st.write(f"{s['file_path']} (lines {s['start_line']}-{s['end_line']})")
                     if s.get("snippet"):
                         st.code(s["snippet"])
 
@@ -116,9 +122,9 @@ if prompt:
             r = requests.post(
                 f"{BACKEND}/chat",
                 json={
-                    "namespace": st.session_state.namespace,
-                    "message": prompt,
-                    "session_id": "default",
+                    "repo_id": st.session_state.namespace.split(":")[0],
+                    "commit_sha": st.session_state.namespace.split(":")[1],
+                    "query": prompt,
                 },
                 timeout=180,
             )
@@ -126,7 +132,7 @@ if prompt:
         if r.ok:
             payload = r.json()
             ans = payload.get("answer", "")
-            sources = payload.get("sources", [])
+            sources = payload.get("citations", [])
             st.session_state.messages.append({"role": "assistant", "content": ans, "sources": sources})
 
             with st.chat_message("assistant"):
@@ -134,10 +140,10 @@ if prompt:
                 if sources:
                     with st.expander("Sources"):
                         for s in sources:
-                            st.write(f"{s['path']} (lines {s['start_line']}-{s['end_line']})")
+                            st.write(f"{s['file_path']} (lines {s['start_line']}-{s['end_line']})")
                             if s.get("snippet"):
                                 st.code(s["snippet"])
         else:
-            st.error(r.text)
+            st.error(r.json()["error"]["message"])
     except requests.RequestException as e:
         st.error(f"Chat request failed: {e}")

@@ -4,6 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from .embeddings import Embedder
+from .errors import InvalidRepositoryError, RepositoryTooLargeError
 from .repository import RepoSnapshot
 from .vector_store import VectorRecord, VectorStore
 
@@ -141,6 +142,7 @@ def index_snapshot(
     store: VectorStore,
     embedder: Embedder,
     on_progress: Callable[[int, int], None] | None = None,
+    max_chunks: int | None = None,
 ) -> IndexResult:
     """Embed and store a commit, unless a complete index for it already exists."""
     namespace = namespace_for(snapshot.repo_id, snapshot.commit_sha)
@@ -153,6 +155,12 @@ def index_snapshot(
     for path, lines in snapshot.iter_indexable():
         chunks.extend(chunk_file(path, lines, embedder.count_tokens))
         files += 1
+        if max_chunks and len(chunks) > max_chunks:
+            raise RepositoryTooLargeError(
+                f"The repository is too large to index (more than {max_chunks} chunks)."
+            )
+    if not chunks:
+        raise InvalidRepositoryError("The repository has no text or code files to index.")
 
     for start in range(0, len(chunks), _EMBED_BATCH):
         batch = chunks[start : start + _EMBED_BATCH]
