@@ -216,13 +216,15 @@ class RepoSnapshot:
             if lines:
                 yield path, lines
 
-    def grep(self, pattern: str, max_per_file: int = 20) -> list[GrepMatch]:
+    def grep(
+        self, pattern: str, max_per_file: int = 20, ignore_case: bool = False
+    ) -> list[GrepMatch]:
         """Regex search over tracked text files, falling back to a literal search."""
         for mode in ("-P", "-E", "-F"):
             try:
                 raw = self._repo.git.grep(
                     "-n", "-I", "-z", "--full-name", "--no-color",
-                    f"--max-count={max_per_file}", mode, "-e", pattern, self.commit_sha,
+                    f"--max-count={max_per_file}", *(["-i"] if ignore_case else []), mode, "-e", pattern, self.commit_sha,
                     kill_after_timeout=self._timeout_s,
                 )
             except GitCommandError as exc:

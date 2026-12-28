@@ -60,9 +60,39 @@ def test_repeated_bad_citations_abstain(ask):
     assert "90-99" not in result.answer and result.steps == 3
 
 
-def test_uncited_text_is_removed_after_the_retry(ask):
-    result, _ = ask(READ, f"{GOOD}\n\nIt is also very fast in production.")
+def test_invalid_paragraph_is_removed_only_after_the_retry(ask):
+    mixed = f"{GOOD}\n\nIt also logs every single call [src/greeter.py:90-99]"
+    result, model = ask(READ, mixed)
     assert result.answer == GOOD and not result.abstained
+    assert result.steps == 3 and [c.end_line for c in result.citations] == [4]
+    assert "(you have seen lines 3-4)" in model.requests[-1][0][-1]["content"]
+
+
+def test_answer_from_docs_alone_is_sent_back_once(ask):
+    docs = call("read_file_range", file_path="README.md", start_line=1, end_line=3)
+    from_docs = "It is a demo project with a command [README.md:1-3]"
+    result, model = ask(docs, from_docs, READ, GOOD)
+    assert result.answer == GOOD
+    assert "not read the implementation" in model.requests[2][0][-1]["content"]
+    result, _ = ask(docs, from_docs)
+    assert result.answer == from_docs and result.steps == 3
+
+
+def test_quick_refusal_is_sent_back_once(ask):
+    refusal = "INSUFFICIENT_EVIDENCE: Nothing found."
+    result, model = ask(call("search_symbol_or_text", pattern="kafka"), refusal)
+    assert result.abstained and result.steps == 3
+    assert "only made a few searches" in model.requests[-1][0][-1]["content"]
+
+
+def test_uncited_summary_is_removed_without_a_retry(ask):
+    result, _ = ask(READ, f"{GOOD}\n\nIt is also very fast in production.")
+    assert result.answer == GOOD and result.steps == 2
+
+
+def test_uncited_statement_is_removed_after_the_retry(ask):
+    result, _ = ask(READ, f"{GOOD}\n\nIt is also very fast in production.\n\n{GOOD}")
+    assert result.answer == f"{GOOD}\n\n{GOOD}" and result.steps == 3
 
 
 @pytest.mark.parametrize("max_steps", [1, 2, 3, 8])

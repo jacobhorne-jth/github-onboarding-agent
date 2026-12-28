@@ -2,8 +2,8 @@ import pytest
 
 from agent.errors import VectorStoreError
 from agent.repository import RepoSnapshot, sync_repository
-from agent.tools import MAX_READ_LINES, Toolbox
-from agent.vector_store import InMemoryVectorStore
+from agent.tools import MAX_READ_LINES, MIN_READ_LINES, Toolbox, _prefer_implementation
+from agent.vector_store import InMemoryVectorStore, SearchHit
 from tests.fakes import FakeEmbedder
 
 
@@ -17,6 +17,15 @@ def test_read_file_range_clamps_to_the_file(toolbox):
     out = toolbox.run("read_file_range", {"file_path": "README.md", "start_line": 3, "end_line": 99})
     assert out.content == "README.md:3-3\n3: Run `demo greet`."
     assert out.lines == {"README.md": {3}}
+
+
+def test_short_reads_are_extended(upstream, repos_dir):
+    upstream.commit("Big file", {"big.txt": "row\n" * 1000})
+    sha = sync_repository(upstream.ref, repos_dir)
+    with RepoSnapshot.open(upstream.ref, sha, repos_dir) as snap:
+        tools = Toolbox(snap, InMemoryVectorStore(), FakeEmbedder())
+        out = tools.run("read_file_range", {"file_path": "big.txt", "start_line": 0, "end_line": 5})
+    assert out.summary == f"big.txt:1-{MIN_READ_LINES}"
 
 
 def test_read_file_range_limits_length(upstream, repos_dir):
@@ -33,6 +42,7 @@ def test_read_file_range_limits_length(upstream, repos_dir):
     "name, args, message",
     [
         ("read_file_range", {"file_path": "greeter.py", "start_line": 1, "end_line": 2}, "src/greeter.py"),
+        ("read_file_range", {"file_path": "README.rst", "start_line": 1, "end_line": 2}, "README.md"),
         ("read_file_range", {"file_path": "../../etc/passwd", "start_line": 1, "end_line": 2}, "not a text"),
         ("read_file_range", {"file_path": "README.md", "start_line": 50, "end_line": 60}, "only 3 lines"),
         ("read_file_range", {"file_path": "README.md", "start_line": 3, "end_line": 1}, "before"),
@@ -58,6 +68,23 @@ def test_search_finds_exact_text(toolbox):
     assert out.content == "src/greeter.py:3: def greet(name):"
     assert out.summary == "1 match in 1 file"
     assert toolbox.run("search_symbol_or_text", {"pattern": "kafka"}).ok
+
+
+def test_search_ignores_case_only_without_an_exact_match(toolbox):
+    assert toolbox.run("search_symbol_or_text", {"pattern": "DEF GREET"}).summary == "1 match in 1 file"
+    missing = toolbox.run("search_symbol_or_text", {"pattern": "kafka"})
+    assert "does not exist" in missing.content
+
+
+def test_semantic_search_reserves_room_for_code():
+    def hit(path, score):
+        return SearchHit(score, {"file_path": path})
+
+    hits = [hit("docs/a.md", 0.9), hit("tests/test_a.py", 0.8), hit("README.md", 0.7),
+            hit("examples/x.py", 0.6), hit("src/a.py", 0.5), hit("src/b.py", 0.4), hit("src/c.py", 0.3)]
+    chosen = [h.metadata["file_path"] for h in _prefer_implementation(hits, 4)]
+    assert chosen == ["docs/a.md", "tests/test_a.py", "src/a.py", "src/b.py"]
+    assert len(_prefer_implementation(hits[:4], 4)) == 4
 
 
 def test_recent_commits(toolbox):

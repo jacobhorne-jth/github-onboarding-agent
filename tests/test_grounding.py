@@ -1,6 +1,6 @@
 import pytest
 
-from agent.grounding import Evidence, check, normalize, remove_uncited
+from agent.grounding import Evidence, check, normalize, remove_unverified, seen_ranges
 
 
 @pytest.fixture
@@ -44,6 +44,33 @@ def test_code_formatted_citations_are_normalized():
     assert normalize("A `[a/b.py:1-2]` and [`c.py:3`]") == "A [a/b.py:1-2] and [c.py:3]"
 
 
+def test_commit_citations_are_normalized():
+    assert normalize("By Ann [commit `abc1234`], see [`x`](y)") == "By Ann [commit abc1234], see [`x`](y)"
+
+
+def test_commit_facts_need_a_commit_citation(snapshot, evidence):
+    text = "Dev One added the greeter module {}"
+    assert check(text.format("[src/greeter.py:3-4]"), evidence, snapshot).uncredited
+    assert not check(text.format(f"[commit {snapshot.commit_sha[:12]}]"), evidence, snapshot).uncredited
+
+
+def test_seen_ranges(evidence):
+    evidence.lines["src/greeter.py"] |= {8, 9, 12}
+    assert seen_ranges(evidence, "src/greeter.py") == "3-4, 8-9, 12-12"
+    assert seen_ranges(evidence, "other.py") == ""
+
+
+def test_only_invalid_paragraphs_and_empty_sections_are_removed(snapshot, evidence):
+    answer = (
+        "## Greeting\n\nIt greets a person by name [src/greeter.py:3-4]\n\n"
+        "It also sends an email afterwards [src/greeter.py:70-80]\n\n"
+        "## Storage\n\nSaved in these places:\n- A database that stores greetings [db.py:1-2]"
+    )
+    assert remove_unverified(answer, evidence, snapshot) == (
+        "## Greeting\n\nIt greets a person by name [src/greeter.py:3-4]"
+    )
+
+
 def test_paths_with_brackets_are_parsed(snapshot, evidence):
     assert check("Page is here now [app/[id]/page.tsx:1-2]", evidence, snapshot).invalid == [
         "app/[id]/page.tsx:1-2"
@@ -77,6 +104,6 @@ def test_uncited_statements_are_found_and_removed(snapshot, evidence):
         "- This one has no source at all",
         "Trust me on this last part.",
     ]
-    cleaned = remove_uncited(ANSWER)
+    cleaned = remove_unverified(ANSWER, evidence, snapshot)
     assert "no source" not in cleaned and "continues" not in cleaned and "Trust me" not in cleaned
     assert "more = 1\n```" in cleaned and "Call the greet" in cleaned

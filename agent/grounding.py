@@ -39,6 +39,14 @@ class GroundingReport:
     commit_citations: list[CommitCitation]
     invalid: list[str]
     uncited: list[str]
+    uncredited: list[str]  # name a commit or its author without citing the commit
+    statements: list[str]
+
+    @property
+    def only_framing_uncited(self) -> bool:
+        """Whether just an introduction or summary around cited statements lacks a citation."""
+        inner = self.statements[1:-1]
+        return len(self.uncited) < len(self.statements) and not any(b in inner for b in self.uncited)
 
     @property
     def has_support(self) -> bool:
@@ -48,7 +56,12 @@ class GroundingReport:
 def normalize(answer: str) -> str:
     """Remove code formatting around citations so they are recognized."""
     answer = re.sub(r"`(\[[^`\n]+:\d+(?:-\d+)?\])`", r"\1", answer)
-    return re.sub(r"\[`([^`\n]+)`\]", r"[\1]", answer).strip()
+
+    def plain(match: re.Match) -> str:
+        text = match[0].replace("`", "")
+        return text if _COMMIT.search(text) or _FILE.search(text[1:-1]) else match[0]
+
+    return _BRACKET.sub(plain, answer).strip()
 
 
 def find_references(text: str) -> tuple[list[tuple[str, int, int]], list[str]]:
@@ -126,10 +139,50 @@ def check(answer: str, evidence: Evidence, snapshot: RepoSnapshot) -> GroundingR
             )
         else:
             invalid.append(f"commit {sha}")
-    uncited = [b for b in split_blocks(answer) if needs_citation(b) and not any(find_references(b))]
-    return GroundingReport(list(citations.values()), list(commits.values()), invalid, uncited)
+    blocks = [b for b in split_blocks(answer) if needs_citation(b)]
+    return GroundingReport(
+        citations=list(citations.values()),
+        commit_citations=list(commits.values()),
+        invalid=invalid,
+        uncited=[b for b in blocks if not any(find_references(b))],
+        uncredited=[b for b in blocks if _names_uncited_commit(b, evidence)],
+        statements=blocks,
+    )
 
 
-def remove_uncited(answer: str) -> str:
-    kept = [b for b in split_blocks(answer) if not needs_citation(b) or any(find_references(b))]
+def _names_uncited_commit(block: str, evidence: Evidence) -> bool:
+    if find_references(block)[1]:
+        return False
+    return any(
+        c.sha[:7] in block or re.search(rf"\b{re.escape(c.author)}\b", block)
+        for c in evidence.commits.values()
+    )
+
+
+def seen_ranges(evidence: Evidence, path: str) -> str:
+    """The lines of a file that tools have shown, such as "10-24, 40-52"."""
+    ranges: list[list[int]] = []
+    for number in sorted(evidence.lines.get(path, ())):
+        if ranges and number == ranges[-1][1] + 1:
+            ranges[-1][1] = number
+        else:
+            ranges.append([number, number])
+    return ", ".join(f"{start}-{end}" for start, end in ranges)
+
+
+def remove_unverified(answer: str, evidence: Evidence, snapshot: RepoSnapshot) -> str:
+    """Drop statements with a missing or invalid citation, and headings left empty."""
+    kept: list[str] = []
+    for block in split_blocks(answer):
+        if needs_citation(block) and not check(block, evidence, snapshot).has_support:
+            continue
+        if block.startswith("#"):
+            _drop_empty_section(kept)
+        kept.append(block)
+    _drop_empty_section(kept)
     return re.sub(r"\n{3,}", "\n\n", "\n".join(kept)).strip()
+
+
+def _drop_empty_section(blocks: list[str]) -> None:
+    while blocks and not needs_citation(blocks[-1]):
+        blocks.pop()
