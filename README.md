@@ -27,7 +27,7 @@ Streamlit UI ──HTTP──> FastAPI ──> agent.runner.run_onboarding_query
 | `list_repo_tree` | See the directory structure |
 | `get_recent_commits` | See when and why something changed |
 
-Verification proves that a citation is real. It does not prove that the cited code supports the statement, which is a job for evaluation.
+Verification proves that a citation is real. It does not prove that the cited code supports the statement, which is a job for evaluation. Headings and list items of up to three words are not checked.
 
 ## Adoption brief
 
@@ -95,6 +95,29 @@ python -m evals.run            # everything
 ```
 
 It measures correctness against key facts, whether cited code supports each statement, abstention precision and recall, latency and cost. A separate model does the grading and is not told which system wrote an answer. Results are written to `evals/results/report.md` and `report.json`. An interrupted run continues where it stopped.
+
+### Results
+
+| Metric | Held-out: baseline | Held-out: agent | Dev: baseline | Dev: agent before fixes | Dev: agent |
+|---|---:|---:|---:|---:|---:|
+| Fully correct answers | 11% (1/9) | 67% (6/9) | 30% (8/27) | 67% (18/27) | 70% (19/27) |
+| Key facts covered | 33% (6/18) | 72% (13/18) | 40% (25/63) | 67% (42/63) | 81% (51/63) |
+| Refusals that were right | 0% (0/2) | 50% (2/4) | 0% (0/3) | 67% (6/9) | 100% (6/6) |
+| Unanswerable questions refused | 0% (0/3) | 67% (2/3) | 0% (0/8) | 75% (6/8) | 75% (6/8) |
+| Cited statements fully supported | 73% (45/62) | 79% (22/28) | 72% (105/146) | 69% (41/59) | 70% (70/100) |
+| Statements with a citation | 59% (62/105) | 100% (28/28) | 49% (146/300) | 100% (59/59) | 100% (100/100) |
+| Median latency | 6.7 s | 11.3 s | 6.2 s | 7.2 s | 12.0 s |
+| Mean cost per question | $0.0009 | $0.0032 | $0.0009 | $0.0016 | $0.0033 |
+
+What this shows:
+
+- The agent gives more fully correct answers than the baseline: 6 against 1 of 9 on held-out questions, and 19 against 8 of 27 on dev. The held-out set is too small to be conclusive by itself (paired p = 0.06; dev p = 0.003).
+- It refuses most questions about features that do not exist. The baseline never does, but its prompt does not ask it to.
+- Citations are not clearly more accurate. About 70 to 80% of cited statements are fully supported in both systems. The difference is that every statement the agent makes has a citation.
+- The last round of fixes raised key facts covered on dev from 67% to 81%, but fully correct answers only from 18 to 19. It also made answers slower and about twice as expensive.
+- The agent still fails on questions about who changed something and when (1 of 3), and it can describe a missing feature as if it existed, as it did for `async def` commands.
+
+The baseline is the project's original single-shot pipeline on the improved index. The scores are for commit `318e023`. Later changes added the live trace and the brief, and tightened how citations are parsed, which leaves all the saved answers unchanged. A model graded the answers. Checking the agent's refusals by hand found one that was missed (the OAuth question), and the table keeps the original grade. Every question and answer is in the UI's **Evaluation** view, and the [full report](evals/results/report.md) sits next to the [report from before the fixes](evals/results/before-fixes.md).
 
 ## API
 

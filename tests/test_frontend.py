@@ -1,6 +1,8 @@
+import importlib
 import json
 
 import pytest
+import requests
 from streamlit.testing.v1 import AppTest
 
 from agent.demos import load_demos
@@ -87,8 +89,6 @@ def test_demo_file_is_valid():
 
 @pytest.fixture
 def app(monkeypatch):
-    import requests
-
     replies = {
         "/demos": [{"repo_id": "acme_demo", "commit_sha": SHA, "description": "Demo",
                     "prompts": ["How does it work?"], "ready": True}],
@@ -175,3 +175,24 @@ def test_brief_page(app):
     assert "Adopt with care" in app.warning[0].value and "It works" in app.warning[0].value
     assert [m.value for m in app.metric] == ["2026-01-02", "30", "4", "5 / 9"]
     assert any("Model down." in i.value for i in app.info)
+
+
+def test_evaluation_page_works_without_the_api(app, monkeypatch, tmp_path):
+    evaluation = importlib.import_module("evaluation")  # the name the app imports it by
+    before = json.loads((evaluation.RESULTS_DIR / "before-fixes.json").read_text())
+    split = {"summary": before["summary"], "questions": before["questions"]}
+    report = {"meta": before["meta"], "splits": {"dev": split, "held_out": split}}
+    (tmp_path / "report.json").write_text(json.dumps(report))
+    (tmp_path / "before-fixes.json").write_text(json.dumps(before))
+    monkeypatch.setattr(evaluation, "RESULTS_DIR", tmp_path)
+    app.replies["/demos"] = requests.ConnectionError()
+    app.run()
+    app.segmented_control[0].set_value("Evaluation").run()
+    assert not app.exception
+    table = app.table[0].value
+    assert list(table.columns)[-1] == "Dev: agent before fixes" and len(table) == 8
+    assert "67% (18/27)" in table.to_string()
+    assert len(app.expander) > 30
+    everything = len(app.expander)
+    app.toggle[0].set_value(True).run()
+    assert not app.exception and len(app.expander) < everything

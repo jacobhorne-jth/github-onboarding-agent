@@ -3,6 +3,7 @@ import time
 
 import streamlit as st
 from api import Api, ApiError
+from evaluation import evaluation_page
 from formatting import (
     VERDICTS,
     brief_markdown,
@@ -270,6 +271,12 @@ with st.sidebar:
             index_repository(url, branch)
 
 st.title("GitHub Onboarding Agent")
+page = st.segmented_control(
+    "View", ["Ask", "Adoption brief", "Evaluation"], default="Ask", label_visibility="collapsed"
+)
+if page == "Evaluation":
+    evaluation_page()
+    st.stop()
 
 if demo_error:
     left, right = st.columns([5, 1], vertical_alignment="center")
@@ -290,9 +297,6 @@ st.markdown(
     "Each question is answered on its own."
 )
 
-page = st.segmented_control(
-    "View", ["Ask", "Adoption brief"], default="Ask", label_visibility="collapsed"
-)
 if page == "Adoption brief":
     brief_page(repo)
     st.stop()
