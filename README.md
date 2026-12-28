@@ -2,6 +2,14 @@
 
 Ask how an unfamiliar codebase works and get answers backed by exact lines of code.
 
+**[Try the live demo](https://github-onboarding-ui.onrender.com)** · [Evaluation results](#results) · [How it works](#how-it-works)
+
+![The agent answers a question about a G2 repository with links to the code, then declines one about a feature that does not exist](docs/demo.gif)
+
+*Recorded on the live site. The investigation is shown at twice its real speed. The first visit may take up to a minute while the server wakes up.*
+
+On 29 questions that never guided its development, the agent answered 20 of 23 fully correctly and declined all 6 about features that do not exist. The original single-shot version answered 11 of 23.
+
 The agent explores a repository with search and file-reading tools, cites `file:start-end` for what it says, and declines to answer when the evidence is not there. Every tool call is locked to one commit.
 
 ## How it works
