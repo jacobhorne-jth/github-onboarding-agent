@@ -14,6 +14,7 @@ from .tools import ToolOutput
 # Allows one level of nested brackets for paths such as app/[id]/page.tsx.
 _BRACKET = re.compile(r"\[((?:[^\[\]\n]|\[[^\[\]\n]*\])+)\]")
 _FILE = re.compile(r"(?:^|[,;]\s*)([^,;\n]+?):(?:L)?(\d+)(?:\s*[-\u2013]\s*(?:L)?(\d+))?(?=\s*(?:[,;]|$))")
+_LINES = re.compile(r"\s*L?\d+(?:\s*[-\u2013]\s*L?\d+)?\s*")
 _COMMIT = re.compile(r"\bcommit\s+([0-9a-f]{7,40})\b")
 _FENCE = re.compile(r"^\s*```.*?^\s*```[^\n]*$", re.DOTALL | re.MULTILINE)
 _INLINE_CODE = re.compile(r"`[^`\n]*`")
@@ -54,14 +55,28 @@ class GroundingReport:
 
 
 def normalize(answer: str) -> str:
-    """Remove code formatting around citations so they are recognized."""
-    answer = re.sub(r"`(\[[^`\n]+:\d+(?:-\d+)?\])`", r"\1", answer)
+    """Write citations in one form, so that every line they name is checked."""
+    answer = re.sub(r"`(\[[^`\n]+:\d+[\d\s,;-]*\])`", r"\1", answer)
 
     def plain(match: re.Match) -> str:
         text = match[0].replace("`", "")
-        return text if _COMMIT.search(text) or _FILE.search(text[1:-1]) else match[0]
+        if _FILE.search(text[1:-1]):
+            return f"[{_repeat_path(text[1:-1])}]"
+        return text if _COMMIT.search(text) else match[0]
 
     return _BRACKET.sub(plain, answer).strip()
+
+
+def _repeat_path(group: str) -> str:
+    """Turn "a.py:3, 10-12" into "a.py:3, a.py:10-12"."""
+    path, items = None, []
+    for item in re.split(r"[,;]\s*", group):
+        if match := _FILE.fullmatch(item):
+            path = match[1].strip()
+        elif path and _LINES.fullmatch(item):
+            item = f"{path}:{item.strip()}"
+        items.append(item)
+    return ", ".join(items)
 
 
 def find_references(text: str) -> tuple[list[tuple[str, int, int]], list[str]]:
@@ -180,7 +195,30 @@ def remove_unverified(answer: str, evidence: Evidence, snapshot: RepoSnapshot) -
             _drop_empty_section(kept)
         kept.append(block)
     _drop_empty_section(kept)
-    return re.sub(r"\n{3,}", "\n\n", "\n".join(kept)).strip()
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(_without_empty_lead_ins(kept))).strip()
+
+
+def _without_empty_lead_ins(blocks: list[str]) -> list[str]:
+    """Drop lines such as "Platforms:" when nothing they introduce is left."""
+    kept: list[str] = []
+    following = None
+    for block in reversed(blocks):
+        if block.strip():
+            is_lead_in = block.rstrip().endswith(":") and not block.startswith("#")
+            if is_lead_in and not any(find_references(block)) and not _introduces(block, following):
+                continue
+            following = block
+        kept.append(block)
+    return kept[::-1]
+
+
+def _introduces(lead_in: str, following: str | None) -> bool:
+    if following is None or following.startswith("#"):
+        return False
+    if not _LIST_ITEM.match(lead_in):
+        return bool(_LIST_ITEM.match(following))
+    indent = len(following) - len(following.lstrip())
+    return indent > len(lead_in) - len(lead_in.lstrip())
 
 
 def _drop_empty_section(blocks: list[str]) -> None:

@@ -107,3 +107,20 @@ def test_uncited_statements_are_found_and_removed(snapshot, evidence):
     cleaned = remove_unverified(ANSWER, evidence, snapshot)
     assert "no source" not in cleaned and "continues" not in cleaned and "Trust me" not in cleaned
     assert "more = 1\n```" in cleaned and "Call the greet" in cleaned
+
+
+def test_every_line_named_in_a_citation_is_checked(snapshot, evidence):
+    answer = normalize("It greets [src/greeter.py:3, 4]. See `[src/greeter.py:3-4; 900]`.")
+    assert answer == "It greets [src/greeter.py:3, src/greeter.py:4]. See [src/greeter.py:3-4, src/greeter.py:900]."
+    assert check(answer, evidence, snapshot).invalid == ["src/greeter.py:900-900"]
+
+
+def test_lead_ins_without_content_are_removed(snapshot, evidence):
+    cited = "It returns a greeting for the name [src/greeter.py:3-4]"
+    answer = (
+        f"## Details:\n\nIt works like this:\n\n- **Input**:\n  - This item has no citation at all\n"
+        f"- **Output**:\n  - {cited}\n\nThe commands it runs are:\n- This one is not cited either\n\n{cited}"
+    )
+    assert remove_unverified(answer, evidence, snapshot) == (
+        f"## Details:\n\nIt works like this:\n\n- **Output**:\n  - {cited}\n\n{cited}"
+    )

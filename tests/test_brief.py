@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from agent.brief import SECTIONS, collect_facts, generate_adoption_brief
+from agent.brief import SECTIONS, _query, collect_facts, generate_adoption_brief
 from agent.config import Settings
 from agent.errors import ModelError
 from agent.llm import ModelReply, ToolCall
@@ -26,7 +26,7 @@ class BriefModel:
             reasons = [{"text": text, "section": section} for text, section in self.reasons]
             args = json.dumps({"verdict": "good_candidate", "reasons": reasons})
             return ModelReply("", [ToolCall("v", "submit_verdict", args)], 10, 2)
-        key = next(k for k, (_, query) in SECTIONS.items() if query == messages[1]["content"])
+        key = next(k for k, s in SECTIONS.items() if messages[1]["content"].startswith(s.query))
         if key in self.failing:
             raise ModelError("Model down.")
         if len(messages) == 2:
@@ -88,3 +88,15 @@ def test_facts_are_counted_from_git(upstream, repos_dir):
         facts = collect_facts(snap)
     assert (facts.total_commits, facts.commits_last_year, facts.authors_last_year) == (2, 2, 1)
     assert (facts.source_files, facts.test_files, facts.license_file) == (1, 1, "LICENSE")
+
+
+def test_questions_name_the_files_that_exist(upstream, repos_dir):
+    upstream.commit("Add files", {"CHANGES.md": "2.0\nUnreleased\n1.0\nReleased 2026-01-02\n", "pyproject.toml": "x\n", "uv.lock": "x\n",
+                                  "docs/api.md": "x\n", ".github/workflows/tests.yaml": "x\n"})
+    sha = sync_repository(upstream.ref, repos_dir)
+    with RepoSnapshot.open(upstream.ref, sha, repos_dir) as snap:
+        hints = {key: _query(s, snap).partition("Start by reading: ")[2] for key, s in SECTIONS.items()}
+    assert hints["maturity"].startswith("CHANGES.md, pyproject.toml\nThe first date in CHANGES.md is on line 4.")
+    assert hints["risks"] == "CHANGES.md"
+    assert hints["license"] == "pyproject.toml" and hints["activity"] == ""
+    assert hints["testing"] == ".github/workflows/ci.yml, .github/workflows/tests.yaml, pyproject.toml"

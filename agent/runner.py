@@ -25,6 +25,7 @@ def run_onboarding_query(
     store: VectorStore | None = None,
     embedder: Embedder | None = None,
     on_event: Callable[[AgentEvent], None] | None = None,
+    require_code: bool = True,
 ) -> AgentResult:
     """Answer a question using only the given commit of the given repository.
 
@@ -32,6 +33,8 @@ def run_onboarding_query(
     configuration, GitHub, Pinecone or the model raise a subclass of AgentError.
     The keyword arguments replace the default services, for tests and evaluation.
     on_event is called with each step as it happens. Raising from it stops the run.
+    Set require_code=False when documents answer the question, so the agent is not
+    asked to read an implementation first.
     """
     started = time.perf_counter()
     settings = settings or get_settings()
@@ -46,7 +49,7 @@ def run_onboarding_query(
             raise NotIndexedError("This commit has not been indexed yet.")
         toolbox = Toolbox(snapshot, store, embedder or get_embedder(settings.embed_model))
         limits = Limits(settings.max_steps, settings.max_run_seconds)
-        state = build_graph(llm, toolbox, snapshot, limits, on_event).invoke(
+        state = build_graph(llm, toolbox, snapshot, limits, on_event, require_code).invoke(
             initial_state(query, snapshot), {"recursion_limit": 3 * settings.max_steps + 10}
         )
 

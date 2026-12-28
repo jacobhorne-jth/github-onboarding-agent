@@ -192,6 +192,7 @@ def build_graph(
     snapshot: RepoSnapshot,
     limits: Limits,
     on_event: Callable[[AgentEvent], None] | None = None,
+    require_code: bool = True,
 ):
     deadline = time.monotonic() + limits.max_run_seconds
     specs = toolbox.specs()
@@ -259,7 +260,7 @@ def build_graph(
         if not state["nudged"] and state["steps"] <= limits.max_steps - 3:
             if abstains and len(state["trace"]) < MIN_SEARCHES_BEFORE_ABSTAINING:
                 return send_back(SEARCH_MORE_PROMPT, "nudged", "Searching further before giving up")
-            if not abstains and not _has_investigated(state["trace"]):
+            if require_code and not abstains and not _has_investigated(state["trace"]):
                 return send_back(READ_CODE_PROMPT, "nudged", "Reading the implementation first")
         if abstains:
             reason = answer.split(ABSTAIN_MARKER, 1)[-1].strip(" :*\n")
