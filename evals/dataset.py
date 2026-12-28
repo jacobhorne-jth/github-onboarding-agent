@@ -19,12 +19,15 @@ class Anchor(BaseModel):
 
 
 class Question(BaseModel):
-    """Dev questions guided changes to the agent. Held-out questions never did."""
+    """Dev questions guided changes to the agent. Held-out questions never did.
+
+    New repos are projects and languages that were added after the agent was finished.
+    """
 
     id: str
     repo_id: str
     commit_sha: str
-    split: Literal["dev", "held_out"]
+    split: Literal["dev", "held_out", "new_repos"]
     category: str
     query: str
     answerable: bool

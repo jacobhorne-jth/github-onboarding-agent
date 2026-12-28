@@ -2,7 +2,7 @@ import pytest
 
 from agent.errors import VectorStoreError
 from agent.repository import RepoSnapshot, sync_repository
-from agent.tools import MAX_READ_LINES, MIN_READ_LINES, Toolbox, _prefer_implementation
+from agent.tools import MAX_READ_LINES, MIN_READ_LINES, Toolbox, _prefer_implementation, is_test
 from agent.vector_store import InMemoryVectorStore, SearchHit
 from tests.fakes import FakeEmbedder
 
@@ -109,6 +109,14 @@ def test_vector_store_outage_becomes_tool_output(snapshot):
 
     out = Toolbox(snapshot, Down(), FakeEmbedder()).run("semantic_search", {"query": "x"})
     assert not out.ok and "Pinecone" in out.content
+
+
+@pytest.mark.parametrize("path, expected", [
+    ("spec/models/user_spec.rb", True), ("src/user.spec.ts", True), ("js/json.test.ts", True),
+    ("app/models/user.rb", False), ("lib/spec_helpers.rb", False), ("src/specification.ts", False),
+])
+def test_test_files_are_recognized_in_other_languages(path, expected):
+    assert is_test(path) is expected
 
 
 def test_specs_expose_no_scope_arguments(toolbox):

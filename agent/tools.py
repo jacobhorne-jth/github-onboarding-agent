@@ -80,7 +80,7 @@ def _clip(text: str, limit: int = MAX_LINE_CHARS) -> str:
 
 
 def is_test(path: str) -> bool:
-    return bool(re.search(r"(^|/)(tests?|testing|__tests__)/|(^|/)test_|[._]test\.", path))
+    return bool(re.search(r"(^|/)(tests?|testing|__tests__|spec)/|(^|/)test_|[._](test|spec)\.", path))
 
 
 def is_implementation(path: str) -> bool:

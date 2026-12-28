@@ -20,5 +20,38 @@
       "Which classes would I extend to support a new serialization format?",
       "Where is RSA public key signing implemented?"
     ]
+  },
+  {
+    "repo_id": "g2crowd_query_builders",
+    "commit_sha": "956c2d9830209e146f6b36ec7410380562d739cf",
+    "description": "G2's example of composable Rails queries (Ruby)",
+    "prompts": [
+      "How does the builder turn a list of nodes into one query?",
+      "How would I add a new filter for characters?",
+      "What makes a character count as legendary?",
+      "How are query results cached in Redis?"
+    ]
+  },
+  {
+    "repo_id": "ViewComponent_view_component",
+    "commit_sha": "e22ff4013e57952d8608e4b03c6fadc371cae585",
+    "description": "Framework for reusable view components in Rails (Ruby)",
+    "prompts": [
+      "What happens when a component is rendered, step by step?",
+      "How do slots work, and which names are reserved?",
+      "How does ViewComponent choose between template variants?",
+      "How do I export a component as a PDF?"
+    ]
+  },
+  {
+    "repo_id": "braintrustdata_autoevals",
+    "commit_sha": "aee83cb7ca767d17ea087d754fd91fbbe8e1146a",
+    "description": "Scorers for evaluating LLM output (TypeScript and Python)",
+    "prompts": [
+      "How does JSONDiff compare nested objects?",
+      "How does an LLM classifier turn the model's choice into a score?",
+      "How does ListContains match items between two lists?",
+      "How are scores saved to Pinecone?"
+    ]
   }
 ]

@@ -82,7 +82,7 @@ def test_live_trace_lines():
 
 def test_demo_file_is_valid():
     demos = load_demos()
-    assert len(demos) == 2
+    assert len({demo.repo_id for demo in demos}) == len(demos) >= 2
     for demo in demos:
         assert RepoRef.from_id(demo.repo_id) and len(demo.commit_sha) == 40
         assert 3 <= len(demo.prompts) <= 4

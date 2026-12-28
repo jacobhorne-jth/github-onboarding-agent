@@ -191,7 +191,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Evaluate the agent against the baseline.")
     parser.add_argument("--check", action="store_true", help="only verify the ground truth")
     parser.add_argument("--smoke", action="store_true", help="run 3 questions")
-    parser.add_argument("--split", choices=["dev", "held_out"], help="run only this split")
+    parser.add_argument("--split", choices=["dev", "held_out", "new_repos"], help="run only this split")
     parser.add_argument("--ids", nargs="+", help="run only these question ids")
     parser.add_argument("--systems", nargs="+", choices=["agent", "baseline"], default=["baseline", "agent"])
     parser.add_argument("--store", choices=["pinecone", "memory"], default="pinecone")
@@ -237,10 +237,12 @@ def main() -> int:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 
-    full = len(questions) == len(every) and len(systems) == 2
-    name = "report" if full else "partial-report"
+    total = sum(args.split in (None, q.split) for q in every)
+    name = "partial-report"
+    if len(questions) == total and len(systems) == 2:
+        name = f"report-{args.split}".replace("_", "-") if args.split else "report"
     report = write_report(
-        questions, len(every), [s.name for s in systems], log, settings, args.judge_model, RESULTS_DIR, name
+        questions, total, [s.name for s in systems], log, settings, args.judge_model, RESULTS_DIR, name
     )
     print(f"\n{summary_table(report)}\n\nSaved evals/results/{name}.md and {name}.json")
     return 0
