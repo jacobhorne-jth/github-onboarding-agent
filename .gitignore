@@ -12,7 +12,7 @@ venv/
 .repos/
 
 # streamlit
-.streamlit/
+.streamlit/secrets.toml
 
 # misc
 .DS_Store

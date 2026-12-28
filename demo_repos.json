@@ -1,0 +1,24 @@
+[
+  {
+    "repo_id": "pallets_click",
+    "commit_sha": "fb0a8e1a6283e5267478120a6cc0a01909fff3b0",
+    "description": "Python toolkit for command line interfaces",
+    "prompts": [
+      "How does a Click command go from raw arguments to calling the user's function?",
+      "How does CliRunner isolate a command while testing it?",
+      "What changed recently in src/click/testing.py, and why?",
+      "How does Click's built-in GraphQL server resolve queries?"
+    ]
+  },
+  {
+    "repo_id": "pallets_itsdangerous",
+    "commit_sha": "672971d66a2ef9f85151e53283113f33d642dabd",
+    "description": "Python library for signing untrusted data",
+    "prompts": [
+      "How does Signer verify a signature, and how does key rotation fit in?",
+      "What happens when a timed token has expired?",
+      "Which classes would I extend to support a new serialization format?",
+      "Where is RSA public key signing implemented?"
+    ]
+  }
+]

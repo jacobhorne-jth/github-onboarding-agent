@@ -1,7 +1,21 @@
-import streamlit as st
-import requests
 import os
 import time
+
+import streamlit as st
+from api import Api, ApiError
+from formatting import (
+    citation_label,
+    citation_url,
+    commit_url,
+    format_args,
+    format_latency,
+    language,
+    link_citations,
+    numbered,
+    repo_name,
+)
+
+STATUS_TEXT = {"queued": "Waiting to start", "fetching": "Fetching the repository"}
 
 
 def backend_url() -> str:
@@ -11,139 +25,194 @@ def backend_url() -> str:
         return os.getenv("BACKEND_URL", "http://127.0.0.1:8000")
 
 
-BACKEND = backend_url()
+api = Api(backend_url())
 
-st.set_page_config(page_title="GitHub Onboarding Agent", layout="wide")
-st.title("GitHub Onboarding Agent")
 
-if "namespace" not in st.session_state:
-    st.session_state.namespace = None
-if "messages" not in st.session_state:
-    st.session_state.messages = []
-if "ingesting" not in st.session_state:
-    st.session_state.ingesting = False
-if "namespaces" not in st.session_state:
-    st.session_state.namespaces = []
+@st.cache_data(ttl=300, show_spinner="Connecting to the server")
+def load_demos(_base_url: str) -> list[dict]:
+    return api.demos()
 
-def set_namespace(new_ns: str):
-    old = st.session_state.namespace
-    if old and old != new_ns:
-        st.session_state.messages = []
-    st.session_state.namespace = new_ns
-    if new_ns and new_ns not in st.session_state.namespaces:
-        st.session_state.namespaces.insert(0, new_ns)
+
+def repo_key(repo: dict) -> str:
+    return f"{repo['repo_id']}@{repo['commit_sha']}"
+
+
+def show_trace(result: dict) -> None:
+    trace = result["tool_trace"]
+    title = f"Agent reasoning & tool calls ({len(trace)})"
+    with st.expander(title, icon=":material/account_tree:"):
+        st.dataframe(
+            [
+                {
+                    "#": number,
+                    "Tool": event["tool_name"],
+                    "Latency": format_latency(event["latency_ms"]),
+                    "Arguments": format_args(event["args"]),
+                    "Result": event["result_summary"] if event["ok"] else f"Failed: {event['result_summary']}",
+                }
+                for number, event in enumerate(trace, start=1)
+            ],
+            hide_index=True,
+            width="stretch",
+            column_config={
+                "#": st.column_config.NumberColumn(width=30),
+                "Tool": st.column_config.TextColumn(width=160),
+                "Latency": st.column_config.TextColumn(width=70),
+                "Arguments": st.column_config.TextColumn(width=300),
+                "Result": st.column_config.TextColumn(width=200),
+            },
+        )
+
+
+def show_sources(result: dict) -> None:
+    repo_id, sha = result["repo_id"], result["commit_sha"]
+    count = len(result["citations"]) + len(result["commit_citations"])
+    if not count:
+        return
+    with st.expander(f"Verified sources ({count})", icon=":material/verified:"):
+        for citation in result["citations"]:
+            url = citation_url(repo_id, sha, citation)
+            st.markdown(f"[`{citation_label(citation)}`]({url})")
+            st.code(numbered(citation), language=language(citation["file_path"]))
+        for commit in result["commit_citations"]:
+            url = commit_url(repo_id, commit["sha"])
+            st.markdown(f"[`{commit['sha'][:7]}`]({url}) {commit['date'][:10]}, {commit['author']}")
+            st.text(commit["subject"])
+
+
+def show_result(result: dict) -> None:
+    if result["abstained"]:
+        st.warning(f"**Not enough evidence.** {result['answer']}", icon=":material/block:")
+    else:
+        st.markdown(link_citations(result))
+    tokens = result["token_usage"].get("total_tokens", 0)
+    st.caption(
+        f"{format_latency(result['total_latency_ms'])} · {result['steps']} model calls · "
+        f"{len(result['tool_trace'])} tool calls · {tokens:,} tokens"
+    )
+    show_trace(result)
+    show_sources(result)
+
+
+def show_exchange(exchange: dict) -> None:
+    with st.chat_message("user", avatar=":material/person:"):
+        st.markdown(exchange["query"])
+    with st.chat_message("assistant", avatar=":material/terminal:"):
+        if "error" in exchange:
+            st.error(exchange["error"], icon=":material/error:")
+        else:
+            show_result(exchange["result"])
+
+
+def index_repository(url: str, branch: str) -> None:
+    progress = st.progress(0.0, text="Starting")
+    try:
+        job = api.start_ingest(url.strip(), branch.strip())
+        while job["status"] not in {"done", "failed"}:
+            total = job["chunks_total"]
+            text = STATUS_TEXT.get(job["status"], "Reading files")
+            if total:
+                text = f"Embedding {job['chunks_done']} of {total} chunks"
+            progress.progress(job["chunks_done"] / total if total else 0.0, text=text)
+            time.sleep(1)
+            job = api.ingest_status(job["job_id"])
+    except ApiError as exc:
+        progress.empty()
+        st.error(str(exc))
+        return
+    progress.empty()
+    if job["status"] == "failed":
+        st.error(job["error"]["message"])
+        return
+    repo = {**job["result"], "description": "", "prompts": []}
+    st.session_state.indexed[repo_key(repo)] = repo
+    st.session_state.next_repo = repo_key(repo)
+    st.rerun()
+
+
+st.set_page_config(
+    page_title="GitHub Onboarding Agent", page_icon=":material/terminal:", layout="wide"
+)
+st.session_state.setdefault("indexed", {})
+st.session_state.setdefault("history", {})
+
+repos: dict[str, dict] = {}
+demo_error = None
+try:
+    demos = load_demos(backend_url())
+    repos = {repo_key(demo): demo for demo in demos if demo["ready"]}
+    if not repos:
+        demo_error = "The demo repositories are not indexed yet."
+except ApiError as exc:
+    demo_error = str(exc)
+repos |= {key: repo for key, repo in st.session_state.indexed.items() if key not in repos}
 
 with st.sidebar:
-    st.header("Index a Repo")
-    repo_url = st.text_input("GitHub repo URL", placeholder="https://github.com/user/repo")
-
-    col1, col2 = st.columns(2)
-    ingest_clicked = col1.button("Ingest", disabled=st.session_state.ingesting)
-    clear_clicked = col2.button("Clear chat")
-
-    if clear_clicked:
-        st.session_state.messages = []
-        st.toast("Chat cleared.", icon="✅")
-
-    if ingest_clicked:
-        if not repo_url or not repo_url.strip():
-            st.error("Paste a GitHub repo root URL first.")
-        else:
-            st.session_state.ingesting = True
-            try:
-                with st.spinner("Ingesting (clone → chunk → embed → upsert)…"):
-                    r = requests.post(
-                        f"{BACKEND}/ingest",
-                        json={"repo_url": repo_url.strip()},
-                        timeout=30,
-                    )
-                    job = r.json()
-                    while job.get("status") in {"queued", "fetching", "indexing"}:
-                        time.sleep(1)
-                        job = requests.get(f"{BACKEND}/ingest/{job['job_id']}", timeout=30).json()
-                if job.get("status") == "done":
-                    data = job["result"]
-                    set_namespace(f"{data['repo_id']}:{data['commit_sha']}")
-                    st.session_state.messages = []
-                    st.success(f"Indexed {data['files']} files.")
-                else:
-                    st.error(job["error"]["message"])
-            except requests.RequestException as e:
-                st.error(f"Request failed: {e}")
-            finally:
-                st.session_state.ingesting = False
-
-    if st.session_state.namespaces:
-        st.divider()
-        st.subheader("Switch repo")
-        choice = st.selectbox(
-            "Active namespace",
-            options=st.session_state.namespaces,
-            index=st.session_state.namespaces.index(st.session_state.namespace)
-            if st.session_state.namespace in st.session_state.namespaces
-            else 0,
-        )
-        if choice and choice != st.session_state.namespace:
-            set_namespace(choice)
-            st.toast("Switched repository.", icon="✅")
+    st.subheader("Repository")
+    if "next_repo" in st.session_state:
+        st.session_state.selected = st.session_state.pop("next_repo")
+    selected = st.selectbox(
+        "Repository",
+        options=list(repos),
+        format_func=lambda key: f"{repo_name(repos[key]['repo_id'])} @ {repos[key]['commit_sha'][:7]}",
+        key="selected",
+        label_visibility="collapsed",
+        placeholder="No repositories yet",
+    )
+    if selected and repos[selected]["description"]:
+        st.caption(repos[selected]["description"])
+    if selected and st.button("Clear questions", icon=":material/delete:", width="stretch"):
+        st.session_state.history.pop(selected, None)
 
     st.divider()
-    st.caption(f"Backend: {BACKEND}")
-    st.caption(f"Active namespace: {st.session_state.namespace or 'None'}")
+    with st.expander("Index another repository", expanded=not repos):
+        with st.form("ingest", border=False):
+            url = st.text_input("GitHub URL", placeholder="https://github.com/owner/repo")
+            branch = st.text_input("Branch", placeholder="Default branch")
+            submitted = st.form_submit_button("Index", type="primary", width="stretch")
+        if submitted:
+            index_repository(url, branch)
 
-st.subheader("Chatbot")
-st.caption(f"Active namespace: {st.session_state.namespace or 'None'}")
+st.title("GitHub Onboarding Agent")
 
-if not st.session_state.namespace:
-    st.info("Ingest a repo first (left sidebar).")
+if demo_error:
+    left, right = st.columns([5, 1], vertical_alignment="center")
+    left.warning(demo_error)
+    if right.button("Retry", width="stretch"):
+        load_demos.clear()
+        st.rerun()
+
+if not selected:
+    st.info("Index a public GitHub repository from the sidebar to get started.")
     st.stop()
 
-# Render history (store dicts so we can show sources)
-for msg in st.session_state.messages:
-    role = msg["role"]
-    content = msg["content"]
-    with st.chat_message(role):
-        st.write(content)
-        if role == "assistant" and msg.get("sources"):
-            with st.expander("Sources"):
-                for s in msg["sources"]:
-                    st.write(f"{s['file_path']} (lines {s['start_line']}-{s['end_line']})")
-                    if s.get("snippet"):
-                        st.code(s["snippet"])
+repo = repos[selected]
+repo_id, sha = repo["repo_id"], repo["commit_sha"]
+st.markdown(
+    f"Answers come only from **{repo_name(repo_id)}** at commit "
+    f"[`{sha[:12]}`]({commit_url(repo_id, sha)}), and every source is checked against it. "
+    "Each question is answered on its own."
+)
 
-prompt = st.chat_input("Ask about the repo…")
-if prompt:
-    st.session_state.messages.append({"role": "user", "content": prompt})
-    with st.chat_message("user"):
-        st.write(prompt)
+history = st.session_state.history.setdefault(selected, [])
+query = None
+if repo["prompts"]:
+    columns = st.columns(2)
+    for index, prompt in enumerate(repo["prompts"]):
+        if columns[index % 2].button(prompt, key=f"{selected}-{index}", width="stretch"):
+            query = prompt
 
-    try:
-        with st.spinner("Retrieving…"):
-            r = requests.post(
-                f"{BACKEND}/chat",
-                json={
-                    "repo_id": st.session_state.namespace.split(":")[0],
-                    "commit_sha": st.session_state.namespace.split(":")[1],
-                    "query": prompt,
-                },
-                timeout=180,
-            )
+query = st.chat_input("Ask how something works, where it lives, or why it changed", max_chars=2000) or query
 
-        if r.ok:
-            payload = r.json()
-            ans = payload.get("answer", "")
-            sources = payload.get("citations", [])
-            st.session_state.messages.append({"role": "assistant", "content": ans, "sources": sources})
+if query:
+    exchange = {"query": query}
+    with st.spinner("Investigating the repository"):
+        try:
+            exchange["result"] = api.ask(repo_id, sha, query)
+        except ApiError as exc:
+            exchange["error"] = str(exc)
+    history.insert(0, exchange)
 
-            with st.chat_message("assistant"):
-                st.write(ans)
-                if sources:
-                    with st.expander("Sources"):
-                        for s in sources:
-                            st.write(f"{s['file_path']} (lines {s['start_line']}-{s['end_line']})")
-                            if s.get("snippet"):
-                                st.code(s["snippet"])
-        else:
-            st.error(r.json()["error"]["message"])
-    except requests.RequestException as e:
-        st.error(f"Chat request failed: {e}")
+# Newest first, so an answer always appears right below the prompts.
+for exchange in history:
+    show_exchange(exchange)

@@ -6,10 +6,12 @@ from fastapi.testclient import TestClient
 from agent import runner
 from agent.config import Settings
 from agent.errors import ModelError, VectorStoreError
+from agent.indexing import namespace_for
 from agent.repository import RepoRef
 from agent.vector_store import InMemoryVectorStore
 from backend.app import jobs
 from backend.app.main import app
+from backend.app.routers import demos
 from tests.fakes import FakeEmbedder, ScriptedModel, call
 
 client = TestClient(app, raise_server_exceptions=False)
@@ -95,3 +97,11 @@ def test_missing_keys_are_explained(monkeypatch):
     response = ask({"repo_id": "acme_demo", "commit_sha": "a" * 40})
     assert response.status_code == 503
     assert response.json()["error"]["message"] == "OPENAI_API_KEY is not set."
+
+
+def test_demos_report_readiness(monkeypatch):
+    store = InMemoryVectorStore()
+    first = demos.load_demos()[0]
+    store.write_manifest(namespace_for(first.repo_id, first.commit_sha), {"chunks": 1, "files": 1})
+    monkeypatch.setattr(demos, "get_store", lambda *_: store)
+    assert [d["ready"] for d in client.get("/demos").json()] == [True, False]

@@ -47,7 +47,7 @@ class PineconeStore:
         except NotFoundException as exc:
             raise ConfigurationError(
                 f"Pinecone index '{index_name}' does not exist. Create it with "
-                f"{EMBEDDING_DIMENSION} dimensions and the cosine metric."
+                "'python -m scripts.index_demos --create-index'."
             ) from exc
         except PineconeException as exc:
             raise VectorStoreError("Pinecone could not be reached. Check the API key.") from exc
@@ -114,3 +114,23 @@ class InMemoryVectorStore:
 @lru_cache
 def get_store(api_key: str, index_name: str) -> PineconeStore:
     return PineconeStore(api_key, index_name)
+
+
+def create_index(api_key: str, index_name: str) -> None:
+    """Create the serverless index if it does not exist yet."""
+    if not api_key:
+        raise ConfigurationError("PINECONE_API_KEY is not set.")
+    from pinecone import Pinecone, ServerlessSpec
+    from pinecone.exceptions import PineconeException
+
+    client = Pinecone(api_key=api_key)
+    try:
+        if not client.has_index(index_name):
+            client.create_index(
+                name=index_name,
+                dimension=EMBEDDING_DIMENSION,
+                metric="cosine",
+                spec=ServerlessSpec(cloud="aws", region="us-east-1"),
+            )
+    except PineconeException as exc:
+        raise VectorStoreError(f"Pinecone index '{index_name}' could not be created.") from exc

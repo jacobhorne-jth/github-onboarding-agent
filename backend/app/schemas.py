@@ -2,6 +2,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from agent.demos import DemoRepo
+
 
 class IngestRequest(BaseModel):
     repo_url: str = Field(max_length=300)
@@ -34,3 +36,7 @@ class ChatRequest(BaseModel):
     repo_id: str = Field(max_length=200)
     commit_sha: str = Field(max_length=40)
     query: str = Field(min_length=1, max_length=2000)
+
+
+class DemoStatus(DemoRepo):
+    ready: bool
