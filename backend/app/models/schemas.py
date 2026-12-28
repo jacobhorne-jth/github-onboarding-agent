@@ -7,8 +7,11 @@ class IngestRequest(BaseModel):
 
 class IngestResponse(BaseModel):
     repo_id: str
+    commit_sha: str
     namespace: str
     files_indexed: int
+    chunks_indexed: int
+    reused: bool
     repo_url: str
 
 class ChatRequest(BaseModel):

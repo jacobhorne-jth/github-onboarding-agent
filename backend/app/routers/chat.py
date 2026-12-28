@@ -1,8 +1,11 @@
 from fastapi import APIRouter, HTTPException
-from ..config import settings
+
+from agent.config import get_settings
+from agent.embeddings import get_embedder
+from agent.errors import AgentError
+from agent.vector_store import get_store
+
 from ..models.schemas import ChatRequest, ChatResponse, Source
-from ..services.embeddings import HFEmbedder
-from ..services.pinecone_store import PineconeStore
 from ..services.graph import build_graph
 
 router = APIRouter(prefix="/chat", tags=["chat"])
@@ -17,9 +20,6 @@ def make_prompt(question: str, hits: list[dict]) -> str:
         start = md.get("start_line", 1)
         end = md.get("end_line", 1)
         text = (md.get("text") or "").strip()
-
-        # cap each chunk to keep prompt manageable
-        text = text[:1400]
 
         blocks.append(f"[S{i}] {path} (lines {start}-{end})\n{text}")
 
@@ -88,11 +88,12 @@ def _score_boost(h: dict) -> float:
 
 @router.post("", response_model=ChatResponse)
 def chat(req: ChatRequest):
-    if not settings.pinecone_api_key:
-        raise HTTPException(500, "Missing PINECONE_API_KEY")
-
-    embedder = HFEmbedder(settings.hf_embed_model)
-    store = PineconeStore(settings.pinecone_api_key, settings.pinecone_index)
+    settings = get_settings()
+    try:
+        store = get_store(settings.pinecone_api_key, settings.pinecone_index)
+    except AgentError as e:
+        raise HTTPException(503, str(e))
+    embedder = get_embedder(settings.embed_model)
 
     def retriever_fn(namespace: str, question: str):
         # Multi-query retrieval for onboarding
@@ -110,21 +111,16 @@ def chat(req: ChatRequest):
         candidates: list[dict] = []
 
         for q in queries:
-            qvec = embedder.embed_batch([q])[0]
-            res = store.query(namespace, qvec, top_k=18)
-            matches = res.get("matches", []) if isinstance(res, dict) else res.matches
+            for hit in store.query(namespace, embedder.embed_query(q), top_k=18):
+                metadata = {**hit.metadata, "path": hit.metadata.get("file_path", "")}
+                candidates.append({"score": hit.score, "metadata": metadata})
 
-            for m in matches:
-                md = m["metadata"] if isinstance(m, dict) else m.metadata
-                score = m["score"] if isinstance(m, dict) else m.score
-                candidates.append({"score": float(score), "metadata": md})
-
-        # De-dup by (path, chunk_index)
+        # De-dup by (path, start_line)
         seen = set()
         deduped = []
         for h in candidates:
             md = h.get("metadata") or {}
-            k = (md.get("path"), md.get("chunk_index"))
+            k = (md.get("path"), md.get("start_line"))
             if k in seen:
                 continue
             seen.add(k)

@@ -57,7 +57,7 @@ with st.sidebar:
 
                     files_indexed = data.get("files_indexed")
                     if files_indexed is not None:
-                        st.success(f"Indexed! {files_indexed} chunks → namespace = {st.session_state.namespace}")
+                        st.success(f"Indexed! {files_indexed} files → namespace = {st.session_state.namespace}")
                     else:
                         st.success(f"Indexed! namespace = {st.session_state.namespace}")
                 else:
