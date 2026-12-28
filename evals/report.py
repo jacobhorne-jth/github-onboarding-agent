@@ -1,7 +1,7 @@
 from .dataset import Question
 from .metrics import Record, cost_usd, grade, refused, summarize
 
-SPLIT_TITLES = {"dev": "Dev", "held_out": "Held-out", "new_repos": "New repos"}
+SPLIT_TITLES = {"dev": "Dev", "held_out": "Held-out", "new_repos": "New repos", "fresh": "Fresh"}
 SYSTEM_TITLES = {"baseline": "Single-shot baseline", "agent": "Agent"}
 
 _ROWS = [
@@ -143,7 +143,8 @@ def to_markdown(report: dict) -> str:
         "",
         "Dev questions were used to find and fix weaknesses in the agent, so those scores are "
         "partly tuned. Held-out questions were written before the fixes and did not guide them. New "
-        "repos were added after the agent was finished, and their questions did not guide it either.",
+        "repos were unseen when first measured, and then guided a second round of changes. Fresh "
+        "questions were written before that round and did not guide it.",
         "",
         summary_table(report),
     ]

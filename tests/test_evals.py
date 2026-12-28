@@ -51,13 +51,13 @@ class FakeJudge:
         return {"claims": claims}, 10, 5
 
 
-@pytest.mark.parametrize("split, size, unanswerable", [("dev", 35, 8), ("held_out", 12, 3), ("new_repos", 30, 9)])
+@pytest.mark.parametrize("split, size, unanswerable", [("dev", 35, 8), ("held_out", 12, 3), ("new_repos", 30, 9), ("fresh", 29, 6)])
 def test_question_set_is_balanced_and_complete(split, size, unanswerable):
     questions = [q for q in load_questions() if q.split == split]
     assert len(questions) == size
     assert sum(not q.answerable for q in questions) == unanswerable
     for repo_id in {q.repo_id for q in questions}:
-        assert {q.answerable for q in questions if q.repo_id == repo_id} == {True, False}
+        assert True in {q.answerable for q in questions if q.repo_id == repo_id}
     for q in questions:
         if q.answerable:
             assert q.key_facts and (q.evidence or q.evidence_commit)

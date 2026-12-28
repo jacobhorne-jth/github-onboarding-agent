@@ -191,7 +191,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Evaluate the agent against the baseline.")
     parser.add_argument("--check", action="store_true", help="only verify the ground truth")
     parser.add_argument("--smoke", action="store_true", help="run 3 questions")
-    parser.add_argument("--split", choices=["dev", "held_out", "new_repos"], help="run only this split")
+    parser.add_argument("--split", choices=["dev", "held_out", "new_repos", "fresh"], help="run only this split")
     parser.add_argument("--ids", nargs="+", help="run only these question ids")
     parser.add_argument("--systems", nargs="+", choices=["agent", "baseline"], default=["baseline", "agent"])
     parser.add_argument("--store", choices=["pinecone", "memory"], default="pinecone")
