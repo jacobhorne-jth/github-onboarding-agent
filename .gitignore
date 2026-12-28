@@ -1,6 +1,7 @@
 # env
 .env
 .env.*
+!.env.example
 
 # python
 __pycache__/
@@ -16,3 +17,6 @@ venv/
 
 # misc
 .DS_Store
+
+# test cache
+.pytest_cache/
