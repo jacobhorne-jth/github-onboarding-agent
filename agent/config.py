@@ -10,7 +10,7 @@ class Settings(BaseModel):
     pinecone_index: str = "github-onboarding"
 
     openai_api_key: str = ""
-    openai_model: str = "gpt-4o-mini"
+    openai_model: str = "gpt-6-luna"
 
     embed_model: str = "BAAI/bge-small-en-v1.5"
 
@@ -18,7 +18,7 @@ class Settings(BaseModel):
     git_timeout_s: int = 300
     max_index_chunks: int = 10_000
 
-    max_steps: int = 8
+    max_steps: int = 10
     max_run_seconds: float = 90.0
 
     # Used by the API

@@ -61,7 +61,7 @@ class OpenAIChatModel:
     def complete(
         self, messages: list[dict], tools: list[dict], tool_choice: ToolChoice, timeout_s: float
     ) -> ModelReply:
-        options: dict = {}
+        options: dict = {"temperature": 0} if self._model.startswith("gpt-4") else {"reasoning_effort": "none"}
         if tools:
             options["tools"] = [{"type": "function", "function": spec} for spec in tools]
             options["tool_choice"] = tool_choice
@@ -69,7 +69,6 @@ class OpenAIChatModel:
             response = self._client.chat.completions.create(
                 model=self._model,
                 messages=messages,
-                temperature=0,
                 timeout=timeout_s,
                 **options,
             )

@@ -5,6 +5,8 @@ import pytest
 
 from agent.config import Settings
 from agent.errors import ModelError, NotIndexedError
+from agent.indexing import index_snapshot
+from agent.repository import RepoSnapshot, sync_repository
 from agent.runner import run_onboarding_query
 from agent.vector_store import InMemoryVectorStore
 from tests.fakes import FakeEmbedder, ScriptedModel, call
@@ -64,15 +66,37 @@ def test_bad_citation_is_corrected_once(ask):
 def test_repeated_bad_citations_abstain(ask):
     result, _ = ask(READ, BAD)
     assert result.abstained and result.stop_reason == "unverified_citations"
-    assert "90-99" not in result.answer and result.steps == 3
+    assert "90-99" not in result.answer and result.steps == 4
 
 
-def test_invalid_paragraph_is_removed_only_after_the_retry(ask):
+def test_invalid_paragraph_is_removed_only_after_two_retries(ask):
     mixed = f"{GOOD}\n\nIt also logs every single call [src/greeter.py:90-99]"
     result, model = ask(READ, mixed)
     assert result.answer == GOOD and not result.abstained
-    assert result.steps == 3 and [c.end_line for c in result.citations] == [4]
+    assert result.steps == 4 and [c.end_line for c in result.citations] == [4]
     assert "(you have seen lines 3-4)" in model.requests[-1][0][-1]["content"]
+
+
+def test_agent_is_shown_the_functions_it_did_not_read(upstream, repos_dir):
+    helper = "\n" * 100 + "def polish_text(text):\n    return text.strip()\n"
+    upstream.commit("Add shout", {"src/shout.py": "def shout(text):\n    return polish_text(text)\n" + helper})
+    sha = sync_repository(upstream.ref, repos_dir)
+    store = InMemoryVectorStore()
+    with RepoSnapshot.open(upstream.ref, sha, repos_dir) as snap:
+        index_snapshot(snap, store, FakeEmbedder())
+    first = "It returns the polished text [src/shout.py:1-2]"
+    full = "It strips the text before returning it [src/shout.py:103-104]"
+    model = ScriptedModel(
+        call("read_file_range", file_path="src/shout.py", start_line=1, end_line=2), first,
+        call("read_file_range", file_path="src/shout.py", start_line=100, end_line=104), full,
+    )
+    result = run_onboarding_query(
+        "What does shout do?", upstream.ref.repo_id, sha, settings=Settings(repos_dir=repos_dir),
+        llm=model, store=store, embedder=FakeEmbedder(),
+    )
+    prompt = model.requests[2][0][-1]["content"]
+    assert "src/shout.py:103: def polish_text(text):" in prompt and "What does shout do?" in prompt
+    assert result.answer == full and result.steps == 4
 
 
 def test_answer_from_docs_alone_is_sent_back_once(ask):
@@ -97,9 +121,9 @@ def test_uncited_summary_is_removed_without_a_retry(ask):
     assert result.answer == GOOD and result.steps == 2
 
 
-def test_uncited_statement_is_removed_after_the_retry(ask):
+def test_uncited_statement_is_removed_after_two_retries(ask):
     result, _ = ask(READ, f"{GOOD}\n\nIt is also very fast in production.\n\n{GOOD}")
-    assert result.answer == f"{GOOD}\n\n{GOOD}" and result.steps == 3
+    assert result.answer == f"{GOOD}\n\n{GOOD}" and result.steps == 4
 
 
 @pytest.mark.parametrize("max_steps", [1, 2, 3, 8])

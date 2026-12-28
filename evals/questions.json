@@ -352,10 +352,10 @@
       "query": "When was the context_settings parameter added to CliRunner.invoke, and by whom?",
       "answerable": true,
       "key_facts": [
-        "It was added on 2026-11-06 (November 2026)",
-        "The commit author is Rowlando13"
+        "The commit author is Kevin Deldycke",
+        "It was added on 2026-10-26 (October 2026)"
       ],
-      "evidence_commit": "fdb65f4809719580436acb067410cec64433e5de",
+      "evidence_commit": "90a2973f85ff",
       "split": "dev"
     },
     {

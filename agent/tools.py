@@ -24,6 +24,14 @@ MAX_TREE_ENTRIES = 150
 MAX_MATCHES = 40
 MAX_BODY_CHARS = 500
 MAX_OUTPUT_CHARS = 20_000
+MAX_NAMES = 150
+MAX_UNREAD = 5
+
+_IDENTIFIER = re.compile(r"\b[A-Za-z_]\w{4,}\b")
+_DEFINITION = (
+    r"^\s*((export|default|async|public|private|protected|static|final|abstract|pub)\s+)*"
+    r"((def|function|func|fn|class|module|interface|const|struct|enum|trait)\s+(self\.)?|(?=[A-Z_]+\s*=))"
+)
 
 
 class SemanticSearchArgs(BaseModel):
@@ -52,6 +60,14 @@ class SearchSymbolOrTextArgs(BaseModel):
 class GetRecentCommitsArgs(BaseModel):
     file_path: str | None = Field(None, description="Only commits that touched this file or directory.")
     limit: int = Field(5, ge=1, le=20)
+
+
+class FindFirstCommitsArgs(BaseModel):
+    text: str | None = Field(
+        None, max_length=200,
+        description="Exact, case-sensitive text as it appears in the code, such as 'def render' or 'class Runner'.",
+    )
+    file_path: str | None = Field(None, description="Only this file or directory. Enough without text.")
 
 
 @dataclass
@@ -107,6 +123,7 @@ class Toolbox:
             "list_repo_tree": (self.list_repo_tree, ListRepoTreeArgs),
             "search_symbol_or_text": (self.search_symbol_or_text, SearchSymbolOrTextArgs),
             "get_recent_commits": (self.get_recent_commits, GetRecentCommitsArgs),
+            "find_first_commits": (self.find_first_commits, FindFirstCommitsArgs),
         }
 
     def specs(self) -> list[dict]:
@@ -228,12 +245,56 @@ class Toolbox:
         commits = self._snapshot.commits(file_path or None, limit)
         if not commits:
             return _failure(f"No commits touch '{file_path}'.")
+        output = self._show_commits(commits)
+        output.content += "\n\n[These are the newest commits. To see who added something, use find_first_commits.]"
+        return output
+
+    def find_first_commits(self, text: str | None = None, file_path: str | None = None) -> ToolOutput:
+        """Find who first added something, and when. Shows the oldest commits first.
+
+        Give the name as the code writes it, or the file or directory that holds it. The
+        first commit shown is the one that introduced it.
+        """
+        if not text and not file_path:
+            return _failure("Give a text, a file_path, or both.")
+        commits = self._snapshot.first_commits(text, file_path)
+        if not commits:
+            return _failure(
+                "No commit matches. Find the exact name in the code, or the file that holds it, and use that."
+            )
+        return self._show_commits(commits)
+
+    def _show_commits(self, commits: list[CommitInfo]) -> ToolOutput:
         content = "\n\n".join(
             f"commit {c.sha[:12]} | {c.date} | {c.author}\n{c.subject}"
             + (f"\n{_clip(c.body, MAX_BODY_CHARS)}" if c.body else "")
             for c in commits
         )
         return ToolOutput(content, _plural(len(commits), "commit"), commits=commits)
+
+    def unread_definitions(self, cited: list[tuple[str, int, int]], seen: dict[str, set[int]]) -> list[str]:
+        """Where the names used in the cited code are defined, if those lines were not shown."""
+        names: dict[str, None] = {}
+        for path, start, end in cited:
+            if is_implementation(path):
+                for line in (self._snapshot.read_lines(path) or [])[start - 1:end]:
+                    names |= dict.fromkeys(_IDENTIFIER.findall(line.split("#")[0].split("//")[0]))
+        if not names:
+            return []
+        wanted = "|".join(map(re.escape, list(names)[:MAX_NAMES]))
+        found = defaultdict(list)
+        for match in self._snapshot.grep(rf"{_DEFINITION}({wanted})\b"):
+            name = re.search(rf"\b({wanted})\b", match.text)
+            if name and is_implementation(match.path):
+                found[name[1]].append(match)
+        cited_paths = {path for path, _, _ in cited}
+        unread = [
+            matches[0] for matches in found.values()
+            # A name with many definitions is too common to say which one is meant.
+            if len(matches) <= 2 and not any(m.line in seen.get(m.path, ()) for m in matches)
+        ]
+        unread.sort(key=lambda m: m.path not in cited_paths)
+        return [f"{m.path}:{m.line}: {_clip(m.text.strip(), 120)}" for m in unread[:MAX_UNREAD]]
 
     def _show(self, output: ToolOutput, path: str, start: int, end: int) -> str:
         """Format lines with their numbers and record them as seen."""
