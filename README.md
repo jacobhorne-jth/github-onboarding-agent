@@ -179,4 +179,4 @@ Tests use local Git repositories and stand-in services, so they need no keys.
 
 ## License
 
-MIT License
+[MIT License](LICENSE)
