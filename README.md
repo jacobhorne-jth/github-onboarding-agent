@@ -169,7 +169,7 @@ pytest                    # everything
 pytest -m "not model"     # skip the test that downloads the embedding model
 ```
 
-Tests use local Git repositories and stand-in services, so they need no keys.
+Tests use local Git repositories and stand-in services, so they need no keys. GitHub Actions runs them on every push and pull request.
 
 `constraints.txt` pins the exact version of every package. To update them, install [uv](https://docs.astral.sh/uv/), run this, and test the result:
 
