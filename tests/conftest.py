@@ -1,7 +1,11 @@
 import pytest
 from git import Actor, Repo
 
+from agent.indexing import index_snapshot
 from agent.repository import RepoRef, RepoSnapshot, sync_repository
+from agent.tools import Toolbox
+from agent.vector_store import InMemoryVectorStore
+from tests.fakes import FakeEmbedder
 
 AUTHOR = Actor("Dev One", "dev@example.com")
 
@@ -48,3 +52,15 @@ def snapshot(upstream, repos_dir):
     sha = sync_repository(upstream.ref, repos_dir)
     with RepoSnapshot.open(upstream.ref, sha, repos_dir) as snap:
         yield snap
+
+
+@pytest.fixture
+def store(snapshot):
+    store = InMemoryVectorStore()
+    index_snapshot(snapshot, store, FakeEmbedder())
+    return store
+
+
+@pytest.fixture
+def toolbox(snapshot, store):
+    return Toolbox(snapshot, store, FakeEmbedder())
