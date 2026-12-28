@@ -1,184 +1,189 @@
 # GitHub Onboarding Agent
 
-A full-stack AI application that ingests GitHub repositories and provides a grounded onboarding chatbot for new contributors.
+Ask how an unfamiliar codebase works and get answers backed by exact lines of code.
 
-The system clones a repository, parses and chunks source files, embeds them into a vector database, and enables semantic search and question answering over the codebase. It is designed to work even when a repository has little or no documentation by inferring purpose and structure directly from source code.
+The agent explores a repository with search and file-reading tools, cites `file:start-end` for what it says, and declines to answer when the evidence is not there. Every tool call is locked to one commit.
 
-
-
----
-## Images
-![Image0](images/goa_image_0.png)
-
----
-
-![Image2](images/goa_image_2.png)
-
----
-
-![Image1](images/goa_image_1.png)
-
----
-
-## Features
-
-- Repository ingestion via GitHub URL  
-- Automatic cloning and deterministic updates  
-- Language-agnostic source parsing and chunking  
-- Dense vector search using Pinecone  
-- Code-aware embeddings via Hugging Face  
-- Retrieval-augmented responses with citations  
-- Multi-repo support using per-commit namespaces  
-- Interactive Streamlit frontend  
-- FastAPI backend with LangGraph orchestration  
-- Designed to function without README files  
-
----
-
-## Architecture Overview
-
-### Frontend
-- Streamlit
-- Handles repository ingestion and interactive chat
-- Maintains per-repository chat sessions
-
-### Backend
-- FastAPI REST API
-- LangGraph for retrieval → answer orchestration
-- GitPython for cloning and updates
-- Hugging Face for embeddings
-- Pinecone for vector storage
-
-### Data Flow
-
-1. User submits a GitHub repository URL  
-2. Backend clones or updates the repository  
-3. Files are parsed, chunked, and embedded  
-4. Vectors are stored in Pinecone under a commit-scoped namespace  
-5. User questions are embedded and matched against stored vectors  
-6. Responses are generated strictly from retrieved code context  
-
----
-
-## Tech Stack
-
-- Python 3.11+
-- FastAPI
-- Streamlit
-- LangChain
-- LangGraph
-- Pinecone
-- Hugging Face (Embeddings)
-- GitPython
-- Gunicorn + Uvicorn
-
----
-
-## Project Structure
+## How it works
 
 ```text
-github-onboarding-agent/
-├── backend/
-│   └── app/
-│       ├── main.py
-│       ├── config.py
-│       ├── routers/
-│       │   ├── ingest.py
-│       │   └── chat.py
-│       ├── services/
-│       │   ├── github_loader.py
-│       │   ├── chunker.py
-│       │   ├── embeddings.py
-│       │   ├── pinecone_store.py
-│       │   ├── graph.py
-│       │   └── openai_llm.py
-│       └── models/
-│           └── schemas.py
-├── streamlit_app.py
-├── requirements.txt
-└── README.md
+Streamlit UI ──HTTP──> FastAPI ──> agent.runner.run_onboarding_query
+                                      │
+                                      ▼
+                    agent <──> tools ──> verify ──> finalize
+                                 │
+             Pinecone (vectors)  +  git objects at the selected commit
 ```
 
+1. **Index.** The repository is fetched with its full history, split into chunks of up to 400 tokens on line boundaries, embedded locally with `bge-small-en-v1.5`, and stored in a Pinecone namespace for that commit. Commits that are already indexed are reused.
+2. **Investigate.** A LangGraph loop lets the model choose tools for up to 8 steps, within a time limit.
+3. **Verify.** Code checks that each cited line range or commit exists and was returned by a tool. The agent gets one chance to fix problems. After that, only the paragraphs that fail the check are removed. If no cited paragraph is left, the answer is withheld.
 
+| Tool | Purpose |
+|---|---|
+| `semantic_search` | Find code and docs by meaning |
+| `search_symbol_or_text` | Exact or regex search with `git grep` |
+| `read_file_range` | Read exact lines |
+| `list_repo_tree` | See the directory structure |
+| `get_recent_commits` | See when and why something changed |
 
-## Setup and Installation
-1. Clone the Repository
-```text
-git clone https://github.com/your-username/github-onboarding-agent.git
+Verification proves that a citation is real. It does not prove that the cited code supports the statement, which is a job for evaluation. Headings and list items of up to three words are not checked.
+
+## Adoption brief
+
+The **Adoption brief** view helps decide whether to depend on a library. The agent investigates six areas: purpose, maturity, tests and CI, recent activity, license and dependencies, and upgrade risks. Each finding passes the same citation checks as a normal answer, and an area without evidence says so.
+
+Commit, author and file counts come straight from git. A model writes the verdict from the findings, and a reason is kept only if it names an area that has evidence. That check does not prove the reason follows from the finding, so read the cited sources before deciding. Briefs can be downloaded as Markdown.
+
+## Run it locally
+
+You need Python 3.11+, Git, a [Pinecone](https://www.pinecone.io) key and an [OpenAI](https://platform.openai.com) key.
+
+```bash
+git clone https://github.com/jacobhorne-jth/github-onboarding-agent.git
 cd github-onboarding-agent
-```
-2. Create a Virtual Environment
-```text
-python -m venv venv
-source venv/bin/activate
-# Windows: venv\Scripts\activate
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt -r frontend/requirements.txt
+cp .env.example .env    # then add your two keys
 ```
 
-3. Install Dependencies
-```text
-pip install -r requirements.txt
+Create the Pinecone index and load the demo repositories. This is needed once:
+
+```bash
+python -m scripts.index_demos --create-index
 ```
 
-## Environment Variables
+To index repositories of your own, set `ALLOW_PUBLIC_INGEST=true` in `.env`. It is off by default.
 
-Create a .env file in the project root:
-```text
-PINECONE_API_KEY=your_pinecone_key
-PINECONE_INDEX=github-onboarding
-HF_EMBED_MODEL=sentence-transformers/all-MiniLM-L6-v2
-REPOS_DIR=.repos
-OPENAI_API_KEY=optional_for_llm_answers
-OPENAI_MODEL=gpt-4o-mini
+Start the API and the UI in two terminals:
+
+```bash
+uvicorn backend.app.main:app --port 8000
+streamlit run frontend/streamlit_app.py
 ```
 
-## Notes
-- Hugging Face embeddings do not require a token for public models
-- OpenAI is optional; the app works in retrieval-only mode without it
+Open http://localhost:8501 and pick a starter question. One question per demo repository asks about a feature that does not exist, to show the agent declining.
 
+## Use the agent from Python
 
-## Running Locally
-Start Backend (FastAPI)
-```text
-uvicorn backend.app.main:app --reload --port 8000
+The `agent` package does not depend on FastAPI or Streamlit:
+
+```python
+from agent.runner import run_onboarding_query
+
+result = run_onboarding_query(
+    "How does Signer verify a signature?",
+    repo_id="pallets_itsdangerous",
+    commit_sha="672971d66a2ef9f85151e53283113f33d642dabd",
+)
+result.answer
+result.citations         # file_path, start_line, end_line, snippet
+result.commit_citations  # sha, author, date, subject
+result.tool_trace        # tool_name, args, latency_ms, result_summary, ok
+result.abstained         # with result.stop_reason saying why
+result.token_usage
 ```
 
-Backend will be available at:
-```text
-http://127.0.0.1:8000
-```
-Start Frontend (Streamlit)
-```text
-streamlit run streamlit_app.py
-```
-Frontend will be available at:
-```text
-http://localhost:8501
-```
-## Usage
-1. Paste a GitHub repository URL into the sidebar
-2. Click Ingest
-3. Wait for cloning, embedding, and indexing to complete
-4. Ask questions about the repository
+Pass `on_event=` to receive each step as it happens, and `llm=`, `store=` or `embedder=` to replace a service. `agent.vector_store.InMemoryVectorStore` works without Pinecone. Service failures raise a subclass of `agent.errors.AgentError`.
 
-## Example Questions
-- What does this repo do?
-- What are the main entry points?
-- How is the project structured?
-- What are good first tasks for a new contributor?
-- Each ingestion creates a new namespace tied to the commit hash, ensuring isolation between repositories.
+## Evaluate it
 
-## Design Decisions
-- Namespaces are commit-scoped to prevent cross-repository contamination
-- README files are optional; source code is the primary ground truth
-- Chunk metadata stores snippet text for grounded answers
-- Chat state resets automatically when switching repositories
-## Limitations and Future Improvements
-- Incremental re-ingestion instead of re-embedding everything
-- Language-specific parsing heuristics
-- Repository summaries cached per namespace
-- Graph-based dependency reasoning
-- Authentication and multi-user support
+The evaluation asks the agent and the original single-shot pipeline the same 47 questions about the two demo repositories. Eleven ask about features that do not exist. The 35 dev questions were used to improve the agent. The 12 held-out questions were written before those changes and only used to measure them.
+
+```bash
+python -m evals.run --check    # verify the reference answers against the code, no keys needed
+python -m evals.run --smoke    # 3 questions, to test the setup
+python -m evals.run            # everything
+```
+
+It measures correctness against key facts, whether cited code supports each statement, abstention precision and recall, latency and cost. A separate model does the grading and is not told which system wrote an answer. Results are written to `evals/results/report.md` and `report.json`. An interrupted run continues where it stopped.
+
+### Results
+
+| Metric | Held-out: baseline | Held-out: agent | Dev: baseline | Dev: agent before fixes | Dev: agent |
+|---|---:|---:|---:|---:|---:|
+| Fully correct answers | 11% (1/9) | 67% (6/9) | 30% (8/27) | 67% (18/27) | 70% (19/27) |
+| Key facts covered | 33% (6/18) | 72% (13/18) | 40% (25/63) | 67% (42/63) | 81% (51/63) |
+| Refusals that were right | 0% (0/2) | 50% (2/4) | 0% (0/3) | 67% (6/9) | 100% (6/6) |
+| Unanswerable questions refused | 0% (0/3) | 67% (2/3) | 0% (0/8) | 75% (6/8) | 75% (6/8) |
+| Cited statements fully supported | 73% (45/62) | 79% (22/28) | 72% (105/146) | 69% (41/59) | 70% (70/100) |
+| Statements with a citation | 59% (62/105) | 100% (28/28) | 49% (146/300) | 100% (59/59) | 100% (100/100) |
+| Median latency | 6.7 s | 11.3 s | 6.2 s | 7.2 s | 12.0 s |
+| Mean cost per question | $0.0009 | $0.0032 | $0.0009 | $0.0016 | $0.0033 |
+
+What this shows:
+
+- The agent gives more fully correct answers than the baseline: 6 against 1 of 9 on held-out questions, and 19 against 8 of 27 on dev. The held-out set is too small to be conclusive by itself (paired p = 0.06; dev p = 0.003).
+- It refuses most questions about features that do not exist. The baseline never does, but its prompt does not ask it to.
+- Citations are not clearly more accurate. About 70 to 80% of cited statements are fully supported in both systems. The difference is that every statement the agent makes has a citation.
+- The last round of fixes raised key facts covered on dev from 67% to 81%, but fully correct answers only from 18 to 19. It also made answers slower and about twice as expensive.
+- The agent still fails on questions about who changed something and when (1 of 3), and it can describe a missing feature as if it existed, as it did for `async def` commands.
+
+The baseline is the project's original single-shot pipeline on the improved index. The scores are for commit `318e023`. Later changes added the live trace and the brief, and tightened how citations are parsed, which leaves all the saved answers unchanged. A model graded the answers. Checking the agent's refusals by hand found one that was missed (the OAuth question), and the table keeps the original grade. Every question and answer is in the UI's **Evaluation** view, and the [full report](evals/results/report.md) sits next to the [report from before the fixes](evals/results/before-fixes.md).
+
+## API
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /health` | Liveness, whether keys are set, and whether indexing is allowed |
+| `GET /demos` | Demo repositories, starter questions and index status |
+| `POST /ingest` | Start indexing a public GitHub repository; returns a job. Needs `ALLOW_PUBLIC_INGEST=true` |
+| `GET /ingest/{job_id}` | Indexing progress and result |
+| `POST /chat` | Ask a question about an indexed commit |
+| `POST /chat/stream` | The same, sending each agent step as a JSON line |
+| `POST /brief/stream` | Write an adoption brief, sending progress as JSON lines |
+
+Errors have the form `{"error": {"code": "...", "message": "..."}}`.
+
+## Deploy
+
+**API on Render or Railway.** Create a web service from this repository using the `Dockerfile`. Set `PINECONE_API_KEY` and `OPENAI_API_KEY`, and use `/health` as the health check. The image includes the embedding model and the demo clones. Run a single instance, because indexing jobs are kept in memory.
+
+**UI on Streamlit Community Cloud.** Point it at `frontend/streamlit_app.py` and add two secrets:
+
+```toml
+BACKEND_URL = "https://your-api.example.com"
+UI_SECRET = "a long random value, the same as on the API"
+```
+
+Run `python -m scripts.index_demos --create-index` once from your machine with the same Pinecone key.
+
+**Limits.** The API has no login, so these settings protect your quota:
+
+| Setting | Default | Effect |
+|---|---|---|
+| `ALLOW_PUBLIC_INGEST` | `false` | Visitors can only ask about the demo repositories, and cannot index others |
+| `RATE_LIMIT_PER_HOUR` | `20` | Questions and briefs allowed per IP address, counted together. `0` turns it off |
+| `UI_SECRET` | empty | Lets the UI pass on each visitor's address. Without it, all UI visitors share one limit |
+| `TRUSTED_PROXIES`, `UI_TRUSTED_PROXIES` | `0` | How many proxies stand in front of the API and the UI |
+
+Hosting platforms put proxies in front of your app. If visitors on different networks share one limit, raise the matching number by one and try again. Do not set it higher than the real number of proxies, because visitors could then fake their address.
+
+Counts are kept in memory and reset when the server restarts. One person can also use many addresses, so set a spending limit on your OpenAI account as well.
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+pytest                    # everything
+pytest -m "not model"     # skip the test that downloads the embedding model
+```
+
+Tests use local Git repositories and stand-in services, so they need no keys. GitHub Actions runs them on every push and pull request.
+
+`constraints.txt` pins the exact version of every package. To update them, install [uv](https://docs.astral.sh/uv/), run this, and test the result:
+
+```bash
+grep -hv "^-" requirements.txt frontend/requirements.txt requirements-dev.txt \
+  | uv pip compile - --universal --python-version 3.11 --no-annotate --upgrade -o constraints.txt
+```
+
+## Limitations
+
+- Only public GitHub repositories are supported.
+- Each question is answered on its own, without earlier questions as context.
+- Files over 400 KB, lock files and vendored folders are not embedded, but text search still covers them.
 
 ## License
 
-MIT License
+[MIT License](LICENSE)

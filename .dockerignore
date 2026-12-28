@@ -1,0 +1,8 @@
+*
+!agent
+!backend
+!scripts
+!demo_repos.json
+!requirements.txt
+!constraints.txt
+**/__pycache__

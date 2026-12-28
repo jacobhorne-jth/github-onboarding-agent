@@ -1,0 +1,4 @@
+-c ../constraints.txt
+
+streamlit>=1.50,<2
+requests>=2.31,<3
