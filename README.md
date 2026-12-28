@@ -16,8 +16,8 @@ Streamlit UI ──HTTP──> FastAPI ──> agent.runner.run_onboarding_query
 ```
 
 1. **Index.** The repository is fetched with its full history, split into chunks of up to 400 tokens on line boundaries, embedded locally with `bge-small-en-v1.5`, and stored in a Pinecone namespace for that commit. Commits that are already indexed are reused.
-2. **Investigate.** A LangGraph loop lets the model choose tools for up to 8 steps, within a time limit.
-3. **Verify.** Code checks that each cited line range or commit exists and was returned by a tool. The agent gets one chance to fix problems. After that, only the paragraphs that fail the check are removed. If no cited paragraph is left, the answer is withheld.
+2. **Investigate.** A LangGraph loop lets the model choose tools for up to 10 steps, within a time limit. If a draft answer cites code that uses functions the agent has not read, it is shown where they are defined and asked to complete the answer.
+3. **Verify.** Code checks that each cited line range or commit exists and was returned by a tool. The agent gets two chances to fix problems. After that, only the paragraphs that fail the check are removed. If no cited paragraph is left, the answer is withheld.
 
 | Tool | Purpose |
 |---|---|
@@ -25,7 +25,8 @@ Streamlit UI ──HTTP──> FastAPI ──> agent.runner.run_onboarding_query
 | `search_symbol_or_text` | Exact or regex search with `git grep` |
 | `read_file_range` | Read exact lines |
 | `list_repo_tree` | See the directory structure |
-| `get_recent_commits` | See when and why something changed |
+| `get_recent_commits` | See what changed lately and why |
+| `find_first_commits` | See who first added something, and when |
 
 Verification proves that a citation is real. It does not prove that the cited code supports the statement, which is a job for evaluation. Headings and list items of up to three words are not checked.
 
@@ -88,16 +89,21 @@ Pass `on_event=` to receive each step as it happens, and `llm=`, `store=` or `em
 
 ## Evaluate it
 
-The evaluation asks the agent and the original single-shot pipeline the same 77 questions about the five demo repositories. Twenty ask about features that do not exist.
+The evaluation asks the agent and the original single-shot pipeline the same 106 questions about the five demo repositories. Of these, 26 ask about features that do not exist. The question sets differ in how they were used:
 
-- **Dev** (35 questions, Click and ItsDangerous) was used to improve the agent.
-- **Held-out** (12 questions, the same two) was written before those changes and only used to measure them.
-- **New repos** (30 questions) covers three repositories added after the agent was finished: G2's [query_builders](https://github.com/g2crowd/query_builders) (Ruby), [ViewComponent](https://github.com/ViewComponent/view_component) (Ruby) and [autoevals](https://github.com/braintrustdata/autoevals) (TypeScript and Python). The questions were committed before the agent was run on them.
+| Set | Questions | Use |
+|---|---:|---|
+| Dev | 35 | Guided the first round of improvements. Click and ItsDangerous |
+| Held-out | 12 | Written before the first round, never used to guide a change |
+| New repos | 30 | First run on three unseen repositories, then guided the second round |
+| Fresh | 29 | Written and committed before the second round, never used to guide a change |
+
+The three newer repositories are G2's [query_builders](https://github.com/g2crowd/query_builders) (Ruby), [ViewComponent](https://github.com/ViewComponent/view_component) (Ruby) and [autoevals](https://github.com/braintrustdata/autoevals) (TypeScript and Python).
 
 ```bash
 python -m evals.run --check    # verify the reference answers against the code, no keys needed
 python -m evals.run --smoke    # 3 questions, to test the setup
-python -m evals.run --split new_repos    # one question set
+python -m evals.run --split fresh    # one question set
 python -m evals.run            # everything
 ```
 
@@ -105,46 +111,43 @@ It measures correctness against key facts, whether cited code supports each stat
 
 ### Results
 
-**Repositories the agent had not seen**
+**Questions that never guided the agent**
 
-| Metric | New repos: baseline | New repos: agent |
-|---|---:|---:|
-| Fully correct answers | 33% (7/21) | 71% (15/21) |
-| Key facts covered | 40% (18/45) | 78% (35/45) |
-| Refusals that were right | 0% (0/4) | 90% (9/10) |
-| Unanswerable questions refused | 0% (0/9) | 100% (9/9) |
-| Cited statements fully supported | 78% (142/183) | 84% (56/67) |
-| Statements with a citation | 61% (183/302) | 100% (67/67) |
-| Median latency | 6.9 s | 10.8 s |
-| Mean cost per question | $0.0008 | $0.0027 |
+| Metric | Fresh: baseline | Fresh: agent | Held-out: baseline | Held-out: agent |
+|---|---:|---:|---:|---:|
+| Fully correct answers | 48% (11/23) | 87% (20/23) | 67% (6/9) | 100% (9/9) |
+| Key facts covered | 65% (33/51) | 90% (46/51) | 72% (13/18) | 100% (18/18) |
+| Refusals that were right | 55% (6/11) | 100% (6/6) | 60% (3/5) | 100% (3/3) |
+| Unanswerable questions refused | 100% (6/6) | 100% (6/6) | 100% (3/3) | 100% (3/3) |
+| Cited statements fully supported | 92% (240/262) | 87% (34/39) | 87% (103/118) | 91% (20/22) |
+| Statements with a citation | 90% (262/292) | 100% (39/39) | 89% (118/132) | 100% (22/22) |
+| Median latency | 4.7 s | 11.3 s | 4.7 s | 12.6 s |
+| Mean cost per question | $0.0006 | $0.0035 | $0.0007 | $0.0039 |
 
-- The results from the original repositories carry over to Ruby and TypeScript. The difference in fully correct answers is unlikely to be chance (paired p = 0.02), but 21 questions is still a small sample.
-- The agent did worst on ViewComponent, the largest of the three: 3 of 7 fully correct, against 6 of 7 on each of the others. It explained how templates are checked and named instead of how one is chosen.
-- Questions about who added something and when are still weak: 1 of 3 fully correct. It once gave the date of the repository's first commit instead of the commit that added the feature.
-- These scores are for commit `e496fc0`. The answering prompt and tools have not changed since. See the [full report](evals/results/report-new-repos.md).
+**Questions used to improve the agent**, so these scores are partly tuned
 
-**Original repositories**
-
-| Metric | Held-out: baseline | Held-out: agent | Dev: baseline | Dev: agent before fixes | Dev: agent |
+| Metric | New repos: agent, first run | New repos: baseline | New repos: agent | Dev: baseline | Dev: agent |
 |---|---:|---:|---:|---:|---:|
-| Fully correct answers | 11% (1/9) | 67% (6/9) | 30% (8/27) | 67% (18/27) | 70% (19/27) |
-| Key facts covered | 33% (6/18) | 72% (13/18) | 40% (25/63) | 67% (42/63) | 81% (51/63) |
-| Refusals that were right | 0% (0/2) | 50% (2/4) | 0% (0/3) | 67% (6/9) | 100% (6/6) |
-| Unanswerable questions refused | 0% (0/3) | 67% (2/3) | 0% (0/8) | 75% (6/8) | 75% (6/8) |
-| Cited statements fully supported | 73% (45/62) | 79% (22/28) | 72% (105/146) | 69% (41/59) | 70% (70/100) |
-| Statements with a citation | 59% (62/105) | 100% (28/28) | 49% (146/300) | 100% (59/59) | 100% (100/100) |
-| Median latency | 6.7 s | 11.3 s | 6.2 s | 7.2 s | 12.0 s |
-| Mean cost per question | $0.0009 | $0.0032 | $0.0009 | $0.0016 | $0.0033 |
+| Fully correct answers | 71% (15/21) | 57% (12/21) | 100% (21/21) | 70% (19/27) | 96% (26/27) |
+| Key facts covered | 78% (35/45) | 62% (28/45) | 100% (45/45) | 79% (50/63) | 98% (62/63) |
+| Refusals that were right | 90% (9/10) | 62% (8/13) | 100% (8/8) | 70% (7/10) | 100% (7/7) |
+| Unanswerable questions refused | 100% (9/9) | 89% (8/9) | 89% (8/9) | 88% (7/8) | 88% (7/8) |
+| Cited statements fully supported | 84% (56/67) | 86% (240/280) | 86% (38/44) | 90% (303/335) | 94% (63/67) |
+| Statements with a citation | 100% (67/67) | 93% (280/301) | 100% (44/44) | 86% (335/389) | 100% (67/67) |
+| Median latency | 10.8 s | 4.4 s | 9.9 s | 5.1 s | 10.0 s |
+| Mean cost per question | $0.0027 | $0.0006 | $0.0032 | $0.0007 | $0.0038 |
 
 What this shows:
 
-- The agent gives more fully correct answers than the baseline: 6 against 1 of 9 on held-out questions, and 19 against 8 of 27 on dev. The held-out set is too small to be conclusive by itself (paired p = 0.06; dev p = 0.003).
-- It refuses most questions about features that do not exist. The baseline never does, but its prompt does not ask it to.
-- Citations are not clearly more accurate. About 70 to 80% of cited statements are fully supported in both systems. The difference is that every statement the agent makes has a citation.
-- The last round of fixes raised key facts covered on dev from 67% to 81%, but fully correct answers only from 18 to 19. It also made answers slower and about twice as expensive.
-- The agent still fails on questions about who changed something and when (1 of 3), and it can describe a missing feature as if it existed, as it did for `async def` commands.
+- On fresh questions the agent gives 20 of 23 fully correct answers and the baseline 11 (paired p = 0.02). On held-out questions it is 9 of 9 against 6, which is too few to be conclusive by itself (p = 0.25).
+- The agent's first run on the three new repositories got 15 of 21. It could not look up when something was first added, and it answered before reading the functions that did the work. The second round added a history search and a check for unread functions, and switched both systems from `gpt-4o-mini` to `gpt-6-luna`. The new model also helped the baseline a lot.
+- Citations are not clearly more accurate than the baseline's. The difference is that every statement the agent makes has one.
+- The agent takes more than twice as long as the baseline and costs five to six times as much, though still under half a cent per question.
+- The three misses on fresh questions are incomplete answers rather than wrong ones.
 
-The baseline is the project's original single-shot pipeline on the improved index. The scores are for commit `318e023`. Later changes added the live trace and the brief, and tightened how citations are parsed, which leaves all the saved answers unchanged. A model graded the answers. Checking the agent's refusals by hand found one that was missed (the OAuth question), and the table keeps the original grade. Every question and answer is in the UI's **Evaluation** view, and the [full report](evals/results/report.md) sits next to the [report from before the fixes](evals/results/before-fixes.md).
+`gpt-4o` graded the answers without knowing which system wrote them. Checking the agent's misses by hand found grades that look too strict, such as two refusals that were not counted, and the tables keep the original grades. One reference answer in the dev set named a later commit than the one that first added the feature, and was corrected before this run. The first run used commit `e496fc0`. The other scores use the agent at commit `c3ee4a7`.
+
+Every question and answer is in the UI's **Evaluation** view and the [full report](evals/results/report.md). Earlier reports are kept: [before the first round](evals/results/before-fixes.md) and the [first run on the new repositories](evals/results/new-repos-first-run.md).
 
 ## API
 
