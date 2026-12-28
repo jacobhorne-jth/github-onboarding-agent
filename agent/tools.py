@@ -21,6 +21,7 @@ MAX_LINE_CHARS = 400
 MAX_TREE_ENTRIES = 150
 MAX_MATCHES = 40
 MAX_BODY_CHARS = 500
+MAX_OUTPUT_CHARS = 20_000
 
 
 class SemanticSearchArgs(BaseModel):
@@ -119,6 +120,8 @@ class Toolbox:
         output = ToolOutput(content="", summary="")
         blocks = []
         for hit in hits:
+            if sum(map(len, blocks)) > MAX_OUTPUT_CHARS:
+                break
             meta = hit.metadata
             block = self._show(
                 output, meta["file_path"], int(meta["start_line"]), int(meta["end_line"])
@@ -139,8 +142,10 @@ class Toolbox:
         if start_line > len(lines):
             return _failure(f"{file_path} has only {_plural(len(lines), 'line')}.")
         end = min(end_line, len(lines), start_line + MAX_READ_LINES - 1)
-        output = ToolOutput(content="", summary=f"{file_path}:{start_line}-{end}")
+        output = ToolOutput(content="", summary="")
         output.content = self._show(output, file_path, start_line, end)
+        end = max(output.lines[file_path])
+        output.summary = f"{file_path}:{start_line}-{end}"
         if end < len(lines):
             output.content += f"\n[file continues to line {len(lines)}]"
         return output
@@ -202,10 +207,19 @@ class Toolbox:
         lines = self._snapshot.read_lines(path)
         if lines is None:
             return ""
-        end = min(end, len(lines))
-        output.lines[path].update(range(start, end + 1))
-        body = "\n".join(f"{n}: {_clip(lines[n - 1])}" for n in range(start, end + 1))
-        return f"{path}:{start}-{end}\n{body}"
+        body: list[str] = []
+        size = 0
+        for number in range(start, min(end, len(lines)) + 1):
+            row = f"{number}: {_clip(lines[number - 1])}"
+            size += len(row)
+            if body and size > MAX_OUTPUT_CHARS:
+                break
+            body.append(row)
+        if not body:
+            return ""
+        last = start + len(body) - 1
+        output.lines[path].update(range(start, last + 1))
+        return "\n".join([f"{path}:{start}-{last}", *body])
 
     def _missing(self, path: str) -> str:
         name = path.rsplit("/", 1)[-1]
