@@ -10,6 +10,7 @@ from .systems import SystemOutput
 
 # USD per million input and output tokens, without cached-input discounts.
 PRICES = {
+    "gpt-6-luna": (0.10, 0.50),
     "gpt-4o-mini": (0.15, 0.60),
     "gpt-4o": (2.50, 10.00),
     "gpt-4.1": (2.00, 8.00),

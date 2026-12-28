@@ -2,7 +2,7 @@ import pytest
 
 from agent.errors import VectorStoreError
 from agent.repository import RepoSnapshot, sync_repository
-from agent.tools import MAX_READ_LINES, MIN_READ_LINES, Toolbox, _prefer_implementation
+from agent.tools import MAX_READ_LINES, MIN_READ_LINES, Toolbox, _prefer_implementation, is_test
 from agent.vector_store import InMemoryVectorStore, SearchHit
 from tests.fakes import FakeEmbedder
 
@@ -93,6 +93,19 @@ def test_recent_commits(toolbox):
     assert len(out.commits) == 1
 
 
+def test_first_commit_is_the_one_that_introduced_the_code(upstream, repos_dir, store):
+    upstream.commit("Mention wave in the readme", {"README.md": "# Demo\n\nSoon: wave_hand\n"})
+    added = upstream.commit("Add wave", {"src/wave.py": "def wave_hand():\n    pass\n"})
+    upstream.commit("Use wave", {"src/greeter.py": "from wave import wave_hand\nwave_hand()\n"})
+    sha = sync_repository(upstream.ref, repos_dir)
+    with RepoSnapshot.open(upstream.ref, sha, repos_dir) as snap:
+        tools = Toolbox(snap, store, FakeEmbedder())
+        assert tools.run("find_first_commits", {"text": "wave_hand"}).commits[0].sha == added
+        assert tools.run("find_first_commits", {"file_path": "src/wave.py"}).commits[0].sha == added
+        assert not tools.run("find_first_commits", {"text": "no such name"}).ok
+        assert not tools.run("find_first_commits", {}).ok
+
+
 def test_search_is_scoped_to_the_commit(upstream, repos_dir, store):
     upstream.commit("Add farewell", {"src/bye.py": "def farewell():\n    pass\n"})
     sha = sync_repository(upstream.ref, repos_dir)
@@ -111,8 +124,16 @@ def test_vector_store_outage_becomes_tool_output(snapshot):
     assert not out.ok and "Pinecone" in out.content
 
 
+@pytest.mark.parametrize("path, expected", [
+    ("spec/models/user_spec.rb", True), ("src/user.spec.ts", True), ("js/json.test.ts", True),
+    ("app/models/user.rb", False), ("lib/spec_helpers.rb", False), ("src/specification.ts", False),
+])
+def test_test_files_are_recognized_in_other_languages(path, expected):
+    assert is_test(path) is expected
+
+
 def test_specs_expose_no_scope_arguments(toolbox):
     specs = toolbox.specs()
-    assert len(specs) == 5 and all(s["description"] for s in specs)
+    assert len(specs) == 6 and all(s["description"] for s in specs)
     for spec in specs:
         assert not {"repo_id", "commit_sha"} & set(spec["parameters"]["properties"])

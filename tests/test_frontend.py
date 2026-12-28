@@ -82,7 +82,7 @@ def test_live_trace_lines():
 
 def test_demo_file_is_valid():
     demos = load_demos()
-    assert len(demos) == 2
+    assert len({demo.repo_id for demo in demos}) == len(demos) >= 2
     for demo in demos:
         assert RepoRef.from_id(demo.repo_id) and len(demo.commit_sha) == 40
         assert 3 <= len(demo.prompts) <= 4
@@ -183,19 +183,21 @@ def test_brief_page(app):
 
 def test_evaluation_page_works_without_the_api(app, monkeypatch, tmp_path):
     evaluation = importlib.import_module("evaluation")  # the name the app imports it by
-    before = json.loads((evaluation.RESULTS_DIR / "before-fixes.json").read_text())
-    split = {"summary": before["summary"], "questions": before["questions"]}
-    report = {"meta": before["meta"], "splits": {"dev": split, "held_out": split}}
+    saved = json.loads((evaluation.RESULTS_DIR / "before-fixes.json").read_text())
+    split = {"summary": saved["summary"], "questions": saved["questions"]}
+    report = {"meta": saved["meta"], "splits": {"dev": split, "held_out": split, "fresh": split}}
     (tmp_path / "report.json").write_text(json.dumps(report))
-    (tmp_path / "before-fixes.json").write_text(json.dumps(before))
+    first = {"splits": {"new_repos": split}}
+    (tmp_path / "new-repos-first-run.json").write_text(json.dumps(first))
     monkeypatch.setattr(evaluation, "RESULTS_DIR", tmp_path)
     app.replies["/demos"] = requests.ConnectionError()
     app.run()
     app.segmented_control[0].set_value("Evaluation").run()
     assert not app.exception
-    table = app.table[0].value
-    assert list(table.columns)[-1] == "Dev: agent before fixes" and len(table) == 8
-    assert "67% (18/27)" in table.to_string()
+    unseen, tuned = (table.value for table in app.table)
+    assert list(unseen.columns)[1:] == ["Fresh: baseline", "Fresh: agent", "Held-out: baseline", "Held-out: agent"]
+    assert list(tuned.columns)[1:] == ["Dev: baseline", "Dev: agent", "New repos: agent, first run"]
+    assert len(unseen) == 8 and "67% (18/27)" in tuned.to_string()
     assert len(app.expander) > 30
     everything = len(app.expander)
     app.toggle[0].set_value(True).run()

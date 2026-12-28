@@ -172,7 +172,7 @@ def test_demos_report_readiness(monkeypatch):
     first = demos.load_demos()[0]
     store.write_manifest(namespace_for(first.repo_id, first.commit_sha), {"chunks": 1, "files": 1})
     monkeypatch.setattr(demos, "get_store", lambda *_: store)
-    assert [d["ready"] for d in client.get("/demos").json()] == [True, False]
+    assert [d["ready"] for d in client.get("/demos").json()] == [True] + [False] * (len(demos.load_demos()) - 1)
 
 
 def test_brief_is_saved_unless_a_section_failed(monkeypatch):

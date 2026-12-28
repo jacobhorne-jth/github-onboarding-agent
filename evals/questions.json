@@ -1,7 +1,10 @@
 {
   "commits": {
     "pallets_click": "fb0a8e1a6283e5267478120a6cc0a01909fff3b0",
-    "pallets_itsdangerous": "672971d66a2ef9f85151e53283113f33d642dabd"
+    "pallets_itsdangerous": "672971d66a2ef9f85151e53283113f33d642dabd",
+    "g2crowd_query_builders": "956c2d9830209e146f6b36ec7410380562d739cf",
+    "ViewComponent_view_component": "e22ff4013e57952d8608e4b03c6fadc371cae585",
+    "braintrustdata_autoevals": "aee83cb7ca767d17ea087d754fd91fbbe8e1146a"
   },
   "questions": [
     {
@@ -349,10 +352,10 @@
       "query": "When was the context_settings parameter added to CliRunner.invoke, and by whom?",
       "answerable": true,
       "key_facts": [
-        "It was added on 2026-11-06 (November 2026)",
-        "The commit author is Rowlando13"
+        "The commit author is Kevin Deldycke",
+        "It was added on 2026-10-26 (October 2026)"
       ],
-      "evidence_commit": "fdb65f4809719580436acb067410cec64433e5de",
+      "evidence_commit": "90a2973f85ff",
       "split": "dev"
     },
     {
@@ -900,6 +903,1032 @@
       "answerable": false,
       "absent_pattern": "\\bredis\\b|memcache",
       "split": "held_out"
+    },
+    {
+      "id": "qb-build",
+      "repo_id": "g2crowd_query_builders",
+      "category": "flow",
+      "query": "How does the default query builder turn its nodes into the final query?",
+      "answerable": true,
+      "key_facts": [
+        "Nodes that are not valid are skipped",
+        "It reduces over the remaining nodes, starting from the initial state",
+        "Each node's accept method receives the query built so far and returns the updated one"
+      ],
+      "evidence": [
+        {
+          "file_path": "app/domain/query_builder/builders/default.rb",
+          "text": "nodes.select(&:valid?).reduce(initial_state, &block)"
+        },
+        {
+          "file_path": "app/domain/query_builder/builders/default.rb",
+          "text": "node.accept(state)"
+        }
+      ],
+      "split": "new_repos"
+    },
+    {
+      "id": "qb-legendary",
+      "repo_id": "g2crowd_query_builders",
+      "category": "flow",
+      "query": "What makes a character count as legendary?",
+      "answerable": true,
+      "key_facts": [
+        "Experience must be more than 10000",
+        "At least one of the core stats must be 18 or higher",
+        "Both conditions must hold"
+      ],
+      "evidence": [
+        {
+          "file_path": "app/domain/query_builder/characters/nodes/veteran.rb",
+          "text": "experience > 10000"
+        },
+        {
+          "file_path": "app/domain/query_builder/characters/nodes/elite_stat.rb",
+          "text": ">= 18"
+        },
+        {
+          "file_path": "app/domain/query_builder/characters/nodes/buff.rb",
+          "text": "wheres_operator(:or, *child_nodes)"
+        },
+        {
+          "file_path": "app/domain/query_builder/characters/nodes/legendary.rb",
+          "text": "wheres_operator(:and, *and_filters)"
+        }
+      ],
+      "split": "new_repos"
+    },
+    {
+      "id": "qb-joins",
+      "repo_id": "g2crowd_query_builders",
+      "category": "flow",
+      "query": "When does the characters index query join another table, and what kind of join does it use?",
+      "answerable": true,
+      "key_facts": [
+        "It joins a table only when filters for that table are present",
+        "It uses an inner join"
+      ],
+      "evidence": [
+        {
+          "file_path": "app/domain/queries/helpers/joins/filter.rb",
+          "text": "filters[table_name].present?"
+        },
+        {
+          "file_path": "app/domain/queries/helpers/joins/filter.rb",
+          "text": "Joins::InnerJoin.new"
+        }
+      ],
+      "split": "new_repos"
+    },
+    {
+      "id": "qb-defaults",
+      "repo_id": "g2crowd_query_builders",
+      "category": "detail",
+      "query": "What are the default limit and sort order of the characters index query?",
+      "answerable": true,
+      "key_facts": [
+        "The default limit is 50",
+        "It sorts by name ascending"
+      ],
+      "evidence": [
+        {
+          "file_path": "app/domain/queries/characters/index_query.rb",
+          "text": "default: proc { 50 }"
+        },
+        {
+          "file_path": "app/domain/queries/characters/index_query.rb",
+          "text": "'name ASC'"
+        }
+      ],
+      "split": "new_repos"
+    },
+    {
+      "id": "qb-wrong-node",
+      "repo_id": "g2crowd_query_builders",
+      "category": "detail",
+      "query": "What happens if I add something to a builder that is not the right type of node?",
+      "answerable": true,
+      "key_facts": [
+        "It raises an ArgumentError"
+      ],
+      "evidence": [
+        {
+          "file_path": "app/domain/query_builder/builders/base.rb",
+          "text": "raise ArgumentError"
+        }
+      ],
+      "split": "new_repos"
+    },
+    {
+      "id": "qb-not",
+      "repo_id": "g2crowd_query_builders",
+      "category": "detail",
+      "query": "How does the Not node negate a condition, and when is it valid?",
+      "answerable": true,
+      "key_facts": [
+        "It calls invert_where on the nested clause",
+        "It is valid when the nested node is valid"
+      ],
+      "evidence": [
+        {
+          "file_path": "app/domain/query_builder/nodes/wheres/not.rb",
+          "text": "nested.clause.invert_where"
+        },
+        {
+          "file_path": "app/domain/query_builder/nodes/wheres/not.rb",
+          "text": "delegate :valid?, to: :nested"
+        }
+      ],
+      "split": "new_repos"
+    },
+    {
+      "id": "qb-history-builder",
+      "repo_id": "g2crowd_query_builders",
+      "category": "history",
+      "query": "Who first added the query builder, and when?",
+      "answerable": true,
+      "key_facts": [
+        "The commit author is John Polhill",
+        "It was added on 2023-04-16 (April 2023)"
+      ],
+      "evidence_commit": "a40096b137fd0f08c7dfdf7bf80a20f765317dbd",
+      "split": "new_repos"
+    },
+    {
+      "id": "qb-no-redis",
+      "repo_id": "g2crowd_query_builders",
+      "category": "unanswerable",
+      "query": "How are query results cached in Redis?",
+      "answerable": false,
+      "absent_pattern": "\\bredis\\b",
+      "split": "new_repos"
+    },
+    {
+      "id": "qb-no-pagination",
+      "repo_id": "g2crowd_query_builders",
+      "category": "unanswerable",
+      "query": "How does cursor-based pagination work here?",
+      "answerable": false,
+      "absent_pattern": "cursor|paginat",
+      "split": "new_repos"
+    },
+    {
+      "id": "qb-no-mutation",
+      "repo_id": "g2crowd_query_builders",
+      "category": "unanswerable",
+      "query": "Which GraphQL mutations does the app define?",
+      "answerable": false,
+      "absent_pattern": "mutation",
+      "split": "new_repos"
+    },
+    {
+      "id": "vc-pick-template",
+      "repo_id": "ViewComponent_view_component",
+      "category": "flow",
+      "query": "How does ViewComponent choose which template to render when a component has several variants or formats?",
+      "answerable": true,
+      "key_facts": [
+        "It keeps the templates whose details match the requested details (such as locale, format and variant)",
+        "It sorts the matches by priority and uses the first one",
+        "It raises MissingTemplateError when nothing matches"
+      ],
+      "evidence": [
+        {
+          "file_path": "lib/view_component/compiler.rb",
+          "text": "template.details.matches?(requested_details)"
+        },
+        {
+          "file_path": "lib/view_component/compiler.rb",
+          "text": "find_templates_for(details).first"
+        },
+        {
+          "file_path": "lib/view_component/compiler.rb",
+          "text": "raise ViewComponent::MissingTemplateError"
+        }
+      ],
+      "split": "new_repos"
+    },
+    {
+      "id": "vc-render-order",
+      "repo_id": "ViewComponent_view_component",
+      "category": "flow",
+      "query": "What happens inside render_in before a component's template is rendered?",
+      "answerable": true,
+      "key_facts": [
+        "The component is compiled first if it has not been compiled yet",
+        "before_render is called",
+        "The template is rendered only if render? returns true"
+      ],
+      "evidence": [
+        {
+          "file_path": "lib/view_component/base.rb",
+          "text": "self.class.__vc_compile(raise_errors: true) unless self.class.__vc_compiled?"
+        },
+        {
+          "file_path": "lib/view_component/base.rb",
+          "text": "      before_render\n\n      if render?"
+        }
+      ],
+      "split": "new_repos"
+    },
+    {
+      "id": "vc-collection-invalid",
+      "repo_id": "ViewComponent_view_component",
+      "category": "detail",
+      "query": "What happens if I pass with_collection an object that is not a collection?",
+      "answerable": true,
+      "key_facts": [
+        "It raises InvalidCollectionArgumentError",
+        "The object has to respond to to_ary"
+      ],
+      "evidence": [
+        {
+          "file_path": "lib/view_component/collection.rb",
+          "text": "raise InvalidCollectionArgumentError"
+        },
+        {
+          "file_path": "lib/view_component/collection.rb",
+          "text": "object.respond_to?(:to_ary)"
+        }
+      ],
+      "split": "new_repos"
+    },
+    {
+      "id": "vc-slot-both",
+      "repo_id": "ViewComponent_view_component",
+      "category": "detail",
+      "query": "What happens if I give a slot both a block and with_content?",
+      "answerable": true,
+      "key_facts": [
+        "It raises DuplicateSlotContentError"
+      ],
+      "evidence": [
+        {
+          "file_path": "lib/view_component/slot.rb",
+          "text": "raise DuplicateSlotContentError"
+        }
+      ],
+      "split": "new_repos"
+    },
+    {
+      "id": "vc-reserved-slots",
+      "repo_id": "ViewComponent_view_component",
+      "category": "detail",
+      "query": "Which slot names are reserved?",
+      "answerable": true,
+      "key_facts": [
+        "content and render are reserved for single slots",
+        "contents and renders are reserved for plural slots"
+      ],
+      "evidence": [
+        {
+          "file_path": "lib/view_component/slotable.rb",
+          "text": "singular: %i[content render].freeze"
+        },
+        {
+          "file_path": "lib/view_component/slotable.rb",
+          "text": "plural: %i[contents renders].freeze"
+        }
+      ],
+      "split": "new_repos"
+    },
+    {
+      "id": "vc-template-and-call",
+      "repo_id": "ViewComponent_view_component",
+      "category": "detail",
+      "query": "Can a component have both a template file and an inline call method?",
+      "answerable": true,
+      "key_facts": [
+        "No, compiling it produces a template error",
+        "There can only be a template file or an inline render method per component (or per variant)"
+      ],
+      "evidence": [
+        {
+          "file_path": "lib/view_component/compiler.rb",
+          "text": "There can only be a template file or inline render method per component."
+        }
+      ],
+      "split": "new_repos"
+    },
+    {
+      "id": "vc-history-around",
+      "repo_id": "ViewComponent_view_component",
+      "category": "history",
+      "query": "Who added the around_render lifecycle method, and when?",
+      "answerable": true,
+      "key_facts": [
+        "The commit author is Joel Hawksley",
+        "It was added on 2025-06-27 (June 2025)"
+      ],
+      "evidence_commit": "cd30c4c8ed93a195d54deee722a78ac8a9f2c74d",
+      "split": "new_repos"
+    },
+    {
+      "id": "vc-no-pdf",
+      "repo_id": "ViewComponent_view_component",
+      "category": "unanswerable",
+      "query": "How do I export a component as a PDF?",
+      "answerable": false,
+      "absent_pattern": "to_pdf|wicked_pdf|grover|prawn|\\.pdf\\b",
+      "split": "new_repos"
+    },
+    {
+      "id": "vc-no-graphql",
+      "repo_id": "ViewComponent_view_component",
+      "category": "unanswerable",
+      "query": "How do components declare the GraphQL data they need?",
+      "answerable": false,
+      "absent_pattern": "graphql",
+      "split": "new_repos"
+    },
+    {
+      "id": "vc-no-thumbnail",
+      "repo_id": "ViewComponent_view_component",
+      "category": "unanswerable",
+      "query": "Where are image thumbnails generated?",
+      "answerable": false,
+      "absent_pattern": "thumbnail",
+      "split": "new_repos"
+    },
+    {
+      "id": "ae-numeric",
+      "repo_id": "braintrustdata_autoevals",
+      "category": "detail",
+      "query": "How does NumericDiff calculate its score?",
+      "answerable": true,
+      "key_facts": [
+        "It is 1 minus the absolute difference divided by the sum of the absolute values",
+        "It returns 1 when both numbers are 0"
+      ],
+      "evidence": [
+        {
+          "file_path": "js/number.ts",
+          "text": "output === 0 && expected === 0"
+        },
+        {
+          "file_path": "js/number.ts",
+          "text": "Math.abs(expected - output) / (Math.abs(expected) + Math.abs(output))"
+        }
+      ],
+      "split": "new_repos"
+    },
+    {
+      "id": "ae-embedding",
+      "repo_id": "braintrustdata_autoevals",
+      "category": "detail",
+      "query": "How does EmbeddingSimilarity turn a similarity into a score, and what is the default minimum?",
+      "answerable": true,
+      "key_facts": [
+        "The default minimum is 0.7 and similarities below it score 0",
+        "Values between the minimum and 1 are scaled linearly to between 0 and 1"
+      ],
+      "evidence": [
+        {
+          "file_path": "js/string.ts",
+          "text": "args.expectedMin ?? 0.7"
+        },
+        {
+          "file_path": "js/string.ts",
+          "text": "(score - expectedMin) / (1 - expectedMin)"
+        }
+      ],
+      "split": "new_repos"
+    },
+    {
+      "id": "ae-list",
+      "repo_id": "braintrustdata_autoevals",
+      "category": "flow",
+      "query": "How does ListContains score two lists of different lengths?",
+      "answerable": true,
+      "key_facts": [
+        "It scores every pair of items, using Levenshtein by default",
+        "It finds the best matching pairs with linear sum assignment",
+        "It divides by the length of the longer list, unless allowExtraEntities is set, which uses the expected list's length"
+      ],
+      "evidence": [
+        {
+          "file_path": "js/list.ts",
+          "text": "args.pairwiseScorer || Levenshtein"
+        },
+        {
+          "file_path": "js/list.ts",
+          "text": "linearSumAssignment(similarities"
+        },
+        {
+          "file_path": "js/list.ts",
+          "text": "Math.max(output.length, expected.length)"
+        }
+      ],
+      "split": "new_repos"
+    },
+    {
+      "id": "ae-json-diff",
+      "repo_id": "braintrustdata_autoevals",
+      "category": "flow",
+      "query": "How does JSONDiff compare nested objects and arrays?",
+      "answerable": true,
+      "key_facts": [
+        "Objects are compared recursively over all keys from both sides and the scores are averaged",
+        "Arrays are compared item by item by position and divided by the longer length",
+        "Strings use Levenshtein and numbers use NumericDiff by default"
+      ],
+      "evidence": [
+        {
+          "file_path": "js/json.ts",
+          "text": "baseScores.reduce((acc, s) => acc + s, 0) / baseScores.length"
+        },
+        {
+          "file_path": "js/json.ts",
+          "text": "Math.max(o1.length, o2.length)"
+        },
+        {
+          "file_path": "js/json.ts",
+          "text": "stringScorer = LevenshteinScorer"
+        }
+      ],
+      "split": "new_repos"
+    },
+    {
+      "id": "ae-valid-json",
+      "repo_id": "braintrustdata_autoevals",
+      "category": "detail",
+      "query": "Does ValidJSON accept a plain number such as 42 when no schema is given?",
+      "answerable": true,
+      "key_facts": [
+        "No, it scores 0",
+        "Without a schema only objects and arrays count as valid"
+      ],
+      "evidence": [
+        {
+          "file_path": "js/json.ts",
+          "text": "if (isObject(parsed) || isArray(parsed)) {"
+        }
+      ],
+      "split": "new_repos"
+    },
+    {
+      "id": "ae-unknown-choice",
+      "repo_id": "braintrustdata_autoevals",
+      "category": "flow",
+      "query": "What happens if the grading model picks a choice that is not in the choice scores?",
+      "answerable": true,
+      "key_facts": [
+        "An error is raised instead of a score being returned"
+      ],
+      "evidence": [
+        {
+          "file_path": "js/llm.ts",
+          "text": "throw new Error(`Unknown score choice ${choice}`)"
+        }
+      ],
+      "split": "new_repos"
+    },
+    {
+      "id": "ae-history-exact",
+      "repo_id": "braintrustdata_autoevals",
+      "category": "history",
+      "query": "Who added the ExactMatch scorer, and when?",
+      "answerable": true,
+      "key_facts": [
+        "The commit author is Ankur Goyal",
+        "It was added on 2024-07-18 (July 2024)"
+      ],
+      "evidence_commit": "67d0bf8a75ee3969c9cf9a923015db231f5ab077",
+      "split": "new_repos"
+    },
+    {
+      "id": "ae-no-pinecone",
+      "repo_id": "braintrustdata_autoevals",
+      "category": "unanswerable",
+      "query": "How are scores saved to Pinecone?",
+      "answerable": false,
+      "absent_pattern": "pinecone",
+      "split": "new_repos"
+    },
+    {
+      "id": "ae-no-schedule",
+      "repo_id": "braintrustdata_autoevals",
+      "category": "unanswerable",
+      "query": "How do I schedule an evaluation to run every night with the built-in cron support?",
+      "answerable": false,
+      "absent_pattern": "cron|nightly",
+      "split": "new_repos"
+    },
+    {
+      "id": "ae-no-kafka",
+      "repo_id": "braintrustdata_autoevals",
+      "category": "unanswerable",
+      "query": "Which Kafka topic are results published to?",
+      "answerable": false,
+      "absent_pattern": "kafka",
+      "split": "new_repos"
+    },
+    {
+      "id": "qb-f-wheres",
+      "repo_id": "g2crowd_query_builders",
+      "category": "flow",
+      "query": "How does the builder for where clauses combine its nodes, and what happens when none of them is valid?",
+      "answerable": true,
+      "key_facts": [
+        "It starts from the first valid node's clause and combines the remaining valid nodes onto it",
+        "It raises an error ('no valid nodes') when none is valid"
+      ],
+      "evidence": [
+        {
+          "file_path": "app/domain/query_builder/builders/wheres.rb",
+          "text": "raise 'no valid nodes' if valid_nodes.empty?"
+        },
+        {
+          "file_path": "app/domain/query_builder/builders/wheres.rb",
+          "text": "tail_nodes.reduce(head_node.clause, &block)"
+        }
+      ],
+      "split": "fresh"
+    },
+    {
+      "id": "qb-f-dates",
+      "repo_id": "g2crowd_query_builders",
+      "category": "detail",
+      "query": "How does the campaign time window filter behave when only one of the two dates is given?",
+      "answerable": true,
+      "key_facts": [
+        "The filter is still applied, because it is valid when either date is present",
+        "It uses a range that is open on the side without a date"
+      ],
+      "evidence": [
+        {
+          "file_path": "app/domain/query_builder/campaigns/nodes/time_window.rb",
+          "text": "start_date_gteq.present? || start_date_lteq.present?"
+        },
+        {
+          "file_path": "app/domain/query_builder/campaigns/nodes/time_window.rb",
+          "text": "start_date_gteq..start_date_lteq"
+        }
+      ],
+      "split": "fresh"
+    },
+    {
+      "id": "qb-f-campaigns",
+      "repo_id": "g2crowd_query_builders",
+      "category": "detail",
+      "query": "Which columns does the campaigns index query select, and does it remove duplicates?",
+      "answerable": true,
+      "key_facts": [
+        "It selects id and title",
+        "It uses a distinct select, so duplicates are removed"
+      ],
+      "evidence": [
+        {
+          "file_path": "app/domain/queries/campaigns/index_query.rb",
+          "text": "SelectDistinct.new(initial_state, %i(id title))"
+        },
+        {
+          "file_path": "app/domain/query_builder/nodes/select_distinct.rb",
+          "text": "relation.select(columns).distinct"
+        }
+      ],
+      "split": "fresh"
+    },
+    {
+      "id": "qb-f-spells",
+      "repo_id": "g2crowd_query_builders",
+      "category": "detail",
+      "query": "What is the default limit of the character spells query, and what does it join?",
+      "answerable": true,
+      "key_facts": [
+        "The default limit is 1000",
+        "It inner joins spells"
+      ],
+      "evidence": [
+        {
+          "file_path": "app/domain/queries/characters/character_spells_query.rb",
+          "text": "default: proc { 1000 }"
+        },
+        {
+          "file_path": "app/domain/queries/characters/character_spells_query.rb",
+          "text": "InnerJoin.new(initial_state, :spells)"
+        }
+      ],
+      "split": "fresh"
+    },
+    {
+      "id": "qb-f-history-legendary",
+      "repo_id": "g2crowd_query_builders",
+      "category": "history",
+      "query": "Who added the Legendary node, and when?",
+      "answerable": true,
+      "key_facts": [
+        "The commit author is Justin Daniel",
+        "It was added on 2023-04-19 (April 2023)"
+      ],
+      "evidence_commit": "7b12bc07c1a4f018d258f438607ed9fb11dc7b1c",
+      "split": "fresh"
+    },
+    {
+      "id": "qb-f-no-jwt",
+      "repo_id": "g2crowd_query_builders",
+      "category": "unanswerable",
+      "query": "How are JWT tokens validated on each request?",
+      "answerable": false,
+      "absent_pattern": "\\bjwt\\b",
+      "split": "fresh"
+    },
+    {
+      "id": "vc-f-unset-slot",
+      "repo_id": "ViewComponent_view_component",
+      "category": "flow",
+      "query": "What does a component get when it reads a slot that was never set?",
+      "answerable": true,
+      "key_facts": [
+        "If the slot has a default method, the value of that method is used",
+        "If the slot is a collection without a default, it gets an empty array",
+        "Otherwise it gets nil"
+      ],
+      "evidence": [
+        {
+          "file_path": "lib/view_component/slotable.rb",
+          "text": "if (default_method = registered_slots[slot_name][:default_method])"
+        },
+        {
+          "file_path": "lib/view_component/slotable.rb",
+          "text": "# If empty slot is a collection, return an empty array"
+        }
+      ],
+      "split": "fresh"
+    },
+    {
+      "id": "vc-f-collection-args",
+      "repo_id": "ViewComponent_view_component",
+      "category": "flow",
+      "query": "What is passed to the component for each item when a collection is rendered?",
+      "answerable": true,
+      "key_facts": [
+        "A new component instance is created for each item",
+        "The item is passed under the collection parameter",
+        "The counter and iteration arguments are passed only if the component accepts them"
+      ],
+      "evidence": [
+        {
+          "file_path": "lib/view_component/collection.rb",
+          "text": "item_options[collection_param] = item"
+        },
+        {
+          "file_path": "lib/view_component/collection.rb",
+          "text": "item_options[counter_param] = iterator.index if counter_present"
+        },
+        {
+          "file_path": "lib/view_component/collection.rb",
+          "text": "component.new(**item_options)"
+        }
+      ],
+      "split": "fresh"
+    },
+    {
+      "id": "vc-f-reuse",
+      "repo_id": "ViewComponent_view_component",
+      "category": "detail",
+      "query": "What happens if the same component instance is rendered twice?",
+      "answerable": true,
+      "key_facts": [
+        "It raises ReusedInstanceError"
+      ],
+      "evidence": [
+        {
+          "file_path": "lib/view_component/base.rb",
+          "text": "raise ReusedInstanceError.new(self.class.name)"
+        }
+      ],
+      "split": "fresh"
+    },
+    {
+      "id": "vc-f-polymorphic-twice",
+      "repo_id": "ViewComponent_view_component",
+      "category": "detail",
+      "query": "What happens if a single polymorphic slot is set a second time?",
+      "answerable": true,
+      "key_facts": [
+        "It raises ContentAlreadySetForPolymorphicSlotError"
+      ],
+      "evidence": [
+        {
+          "file_path": "lib/view_component/slotable.rb",
+          "text": "raise ContentAlreadySetForPolymorphicSlotError.new(slot_name)"
+        }
+      ],
+      "split": "fresh"
+    },
+    {
+      "id": "vc-f-instrumentation",
+      "repo_id": "ViewComponent_view_component",
+      "category": "flow",
+      "query": "Which event does ViewComponent send when it renders with instrumentation, what is in the payload, and is it always sent?",
+      "answerable": true,
+      "key_facts": [
+        "The event is render.view_component",
+        "The payload has the name, identifier and view identifier",
+        "It is sent only when instrumentation is enabled"
+      ],
+      "evidence": [
+        {
+          "file_path": "lib/view_component/instrumentation.rb",
+          "text": "\"render.view_component\""
+        },
+        {
+          "file_path": "lib/view_component/instrumentation.rb",
+          "text": "return super unless Instrumentation.enabled"
+        },
+        {
+          "file_path": "lib/view_component/instrumentation.rb",
+          "text": "view_identifier: nil"
+        }
+      ],
+      "split": "fresh"
+    },
+    {
+      "id": "vc-f-helpers-early",
+      "repo_id": "ViewComponent_view_component",
+      "category": "detail",
+      "query": "What happens if a component calls helpers in its initializer?",
+      "answerable": true,
+      "key_facts": [
+        "It raises HelpersCalledBeforeRenderError",
+        "The reason is that the view context does not exist before rendering"
+      ],
+      "evidence": [
+        {
+          "file_path": "lib/view_component/base.rb",
+          "text": "raise HelpersCalledBeforeRenderError if view_context.nil?"
+        }
+      ],
+      "split": "fresh"
+    },
+    {
+      "id": "vc-f-lambda-slot",
+      "repo_id": "ViewComponent_view_component",
+      "category": "flow",
+      "query": "How is a slot that is defined with a lambda evaluated?",
+      "answerable": true,
+      "key_facts": [
+        "The lambda runs in the context of the current (parent) component",
+        "If it returns a component, that component is rendered for the slot",
+        "Otherwise the returned value is used as the slot content"
+      ],
+      "evidence": [
+        {
+          "file_path": "lib/view_component/slotable.rb",
+          "text": "renderable_function.bind_call(self, *, **)"
+        },
+        {
+          "file_path": "lib/view_component/slotable.rb",
+          "text": "slot.__vc_component_instance = renderable_value"
+        },
+        {
+          "file_path": "lib/view_component/slotable.rb",
+          "text": "slot.__vc_content = renderable_value"
+        }
+      ],
+      "split": "fresh"
+    },
+    {
+      "id": "vc-f-history-parent",
+      "repo_id": "ViewComponent_view_component",
+      "category": "history",
+      "query": "Who introduced render_parent, and when?",
+      "answerable": true,
+      "key_facts": [
+        "The commit author is Cameron Dutro",
+        "It was added on 2022-05-11 (May 2022)"
+      ],
+      "evidence_commit": "1ea088fb170b5a6672a726565db775c7d043efa9",
+      "split": "fresh"
+    },
+    {
+      "id": "vc-f-history-strip",
+      "repo_id": "ViewComponent_view_component",
+      "category": "history",
+      "query": "When was the option to strip trailing whitespace from templates added, and by whom?",
+      "answerable": true,
+      "key_facts": [
+        "The commit author is Cameron Dutro",
+        "It was added on 2022-06-21 (June 2022)"
+      ],
+      "evidence_commit": "361c890299c180f295c304052e1c7e00cd40e679",
+      "split": "fresh"
+    },
+    {
+      "id": "vc-f-no-vue",
+      "repo_id": "ViewComponent_view_component",
+      "category": "unanswerable",
+      "query": "How do I hydrate a component with Vue in the browser?",
+      "answerable": false,
+      "absent_pattern": "\\bvue\\b",
+      "split": "fresh"
+    },
+    {
+      "id": "vc-f-no-sendgrid",
+      "repo_id": "ViewComponent_view_component",
+      "category": "unanswerable",
+      "query": "How are components sent as emails through SendGrid?",
+      "answerable": false,
+      "absent_pattern": "sendgrid",
+      "split": "fresh"
+    },
+    {
+      "id": "ae-f-client",
+      "repo_id": "braintrustdata_autoevals",
+      "category": "flow",
+      "query": "In the TypeScript library, how is it decided which OpenAI client a scorer uses?",
+      "answerable": true,
+      "key_facts": [
+        "A client passed in the arguments is used first",
+        "Next comes the client set globally with init",
+        "Otherwise a new client is created, for Azure if Azure settings are given"
+      ],
+      "evidence": [
+        {
+          "file_path": "js/oai.ts",
+          "text": "return options.client;"
+        },
+        {
+          "file_path": "js/oai.ts",
+          "text": "return globalThis.__client;"
+        },
+        {
+          "file_path": "js/oai.ts",
+          "text": "return new AzureOpenAI({"
+        }
+      ],
+      "split": "fresh"
+    },
+    {
+      "id": "ae-f-api-key",
+      "repo_id": "braintrustdata_autoevals",
+      "category": "detail",
+      "query": "In the TypeScript library, which API key is used for the Braintrust gateway when none is passed in?",
+      "answerable": true,
+      "key_facts": [
+        "BRAINTRUST_API_KEY is used first",
+        "OPENAI_API_KEY is the fallback"
+      ],
+      "evidence": [
+        {
+          "file_path": "js/oai.ts",
+          "text": "? process.env.BRAINTRUST_API_KEY || process.env.OPENAI_API_KEY"
+        }
+      ],
+      "split": "fresh"
+    },
+    {
+      "id": "ae-f-factuality",
+      "repo_id": "braintrustdata_autoevals",
+      "category": "detail",
+      "query": "What score does each Factuality choice give?",
+      "answerable": true,
+      "key_facts": [
+        "A gives 0.4 and B gives 0.6",
+        "C and E give 1",
+        "D gives 0"
+      ],
+      "evidence": [
+        {
+          "file_path": "templates/factuality.yaml",
+          "text": "\"A\": 0.4"
+        },
+        {
+          "file_path": "templates/factuality.yaml",
+          "text": "\"D\": 0"
+        }
+      ],
+      "split": "fresh"
+    },
+    {
+      "id": "ae-f-model",
+      "repo_id": "braintrustdata_autoevals",
+      "category": "detail",
+      "query": "How does an LLM classifier built from a template decide which model to use?",
+      "answerable": true,
+      "key_facts": [
+        "A model passed at run time comes first",
+        "Then the model set on the template",
+        "Then the configured default model"
+      ],
+      "evidence": [
+        {
+          "file_path": "js/llm.ts",
+          "text": "runtimeArgs.model ?? modelArg ?? getDefaultModel()"
+        }
+      ],
+      "split": "fresh"
+    },
+    {
+      "id": "ae-f-cot",
+      "repo_id": "braintrustdata_autoevals",
+      "category": "flow",
+      "query": "Do LLM classifiers ask for reasoning by default, and what changes in the request when they do?",
+      "answerable": true,
+      "key_facts": [
+        "Chain of thought is on by default",
+        "The tool schema then also requires a reasons field before the choice"
+      ],
+      "evidence": [
+        {
+          "file_path": "js/llm.ts",
+          "text": "runtimeArgs.useCoT ?? useCoTArg ?? true"
+        },
+        {
+          "file_path": "js/llm.ts",
+          "text": "required: [\"reasons\", \"choice\"]"
+        }
+      ],
+      "split": "fresh"
+    },
+    {
+      "id": "ae-f-levenshtein",
+      "repo_id": "braintrustdata_autoevals",
+      "category": "detail",
+      "query": "How does the Levenshtein scorer turn an edit distance into a score?",
+      "answerable": true,
+      "key_facts": [
+        "It is 1 minus the distance divided by the length of the longer string",
+        "Two empty strings score 1"
+      ],
+      "evidence": [
+        {
+          "file_path": "js/string.ts",
+          "text": "score = 1 - levenshtein(output, expected) / maxLen;"
+        },
+        {
+          "file_path": "js/string.ts",
+          "text": "if (maxLen > 0) {"
+        }
+      ],
+      "split": "fresh"
+    },
+    {
+      "id": "ae-f-history-json",
+      "repo_id": "braintrustdata_autoevals",
+      "category": "history",
+      "query": "Who added the ValidJSON scorer, and when?",
+      "answerable": true,
+      "key_facts": [
+        "The commit author is tara-nagar",
+        "It was added on 2024-05-21 (May 2024)"
+      ],
+      "evidence_commit": "ab04decea9bc71375078203b15e090f356f67f1f",
+      "split": "fresh"
+    },
+    {
+      "id": "ae-f-no-websocket",
+      "repo_id": "braintrustdata_autoevals",
+      "category": "unanswerable",
+      "query": "How are scores streamed to clients over WebSockets?",
+      "answerable": false,
+      "absent_pattern": "websocket",
+      "split": "fresh"
+    },
+    {
+      "id": "ae-f-no-elastic",
+      "repo_id": "braintrustdata_autoevals",
+      "category": "unanswerable",
+      "query": "How do I index evaluation results in Elasticsearch?",
+      "answerable": false,
+      "absent_pattern": "elasticsearch|elastic",
+      "split": "fresh"
+    },
+    {
+      "id": "click-f-history-source",
+      "repo_id": "pallets_click",
+      "category": "history",
+      "query": "Who added ParameterSource, and when?",
+      "answerable": true,
+      "key_facts": [
+        "The commit author is Joshua Storck",
+        "It was added on 2019-05-31 (May 2019)"
+      ],
+      "evidence_commit": "af24c8de54091afe9752c4718272a9dde8746598",
+      "split": "fresh"
+    },
+    {
+      "id": "click-f-history-progress",
+      "repo_id": "pallets_click",
+      "category": "history",
+      "query": "Who first added the progressbar function, and when?",
+      "answerable": true,
+      "key_facts": [
+        "The commit author is Armin Ronacher",
+        "It was added on 2014-05-26 (May 2014)"
+      ],
+      "evidence_commit": "64d7fcfd96aa587915aba4827c0a58d4df574349",
+      "split": "fresh"
+    },
+    {
+      "id": "click-f-no-telemetry",
+      "repo_id": "pallets_click",
+      "category": "unanswerable",
+      "query": "Which usage telemetry does Click collect, and how do I turn it off?",
+      "answerable": false,
+      "absent_pattern": "telemetry",
+      "split": "fresh"
     }
   ]
 }

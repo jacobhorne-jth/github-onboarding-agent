@@ -1,7 +1,9 @@
 import json
+from datetime import date
 
 import pytest
 
+from agent import brief as brief_module
 from agent.brief import SECTIONS, _query, collect_facts, generate_adoption_brief
 from agent.config import Settings
 from agent.errors import ModelError
@@ -88,6 +90,31 @@ def test_facts_are_counted_from_git(upstream, repos_dir):
         facts = collect_facts(snap)
     assert (facts.total_commits, facts.commits_last_year, facts.authors_last_year) == (2, 2, 1)
     assert (facts.source_files, facts.test_files, facts.license_file) == (1, 1, "LICENSE")
+
+
+def test_an_old_last_commit_overrules_the_verdict(write, monkeypatch):
+    class Later(date):
+        @classmethod
+        def today(cls):
+            return cls(date.today().year + 3, 1, 1)
+
+    monkeypatch.setattr(brief_module, "date", Later)
+    model = BriefModel(reasons=[("Clear purpose", "purpose"), ("Very active", "activity")])
+    brief = write(model)
+    assert brief.verdict == "adopt_with_care"
+    assert [r.section for r in brief.reasons] == ["activity", "purpose"]
+    assert "more than a year ago" in brief.reasons[0].text
+    assert "commits_last_year" not in model.verdict_input["numbers"]
+
+
+def test_changelog_without_dates_points_to_the_newest_version(upstream, repos_dir):
+    log = "# Changelog\n\n## 5.0.0 (unreleased)\n\n* 3.11 support\n\n## 4.25.0\n\n## 4.24.0\n\n* a\n* b\n* c\n* Moved on 2024-01-02\n"
+    upstream.commit("Add log", {"CHANGELOG.md": log, "lib/demo/version.rb": "x\n", "lib/conversion.rb": "x\n"})
+    sha = sync_repository(upstream.ref, repos_dir)
+    with RepoSnapshot.open(upstream.ref, sha, repos_dir) as snap:
+        hint = _query(SECTIONS["maturity"], snap).partition("Start by reading: ")[2]
+    assert hint.startswith("CHANGELOG.md, lib/demo/version.rb\nCHANGELOG.md has no release dates.")
+    assert "on line 7." in hint
 
 
 def test_questions_name_the_files_that_exist(upstream, repos_dir):

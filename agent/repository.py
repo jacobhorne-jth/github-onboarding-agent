@@ -253,10 +253,29 @@ class RepoSnapshot:
 
     def commits(self, path: str | None = None, limit: int = 5) -> list[CommitInfo]:
         """Most recent commits reachable from this commit, newest first."""
-        args = [f"-n{limit}", "--format=%H%x1f%an%x1f%aI%x1f%s%x1f%b%x1e", self.commit_sha, "--"]
+        return self._log(path, f"-n{limit}")
+
+    def first_commits(self, text: str | None, path: str | None = None, limit: int = 3) -> list[CommitInfo]:
+        """Oldest commits that added or removed the text, or that touched the path.
+
+        Text is looked up in code before documentation, which often mentions a name in passing.
+        """
+        options = ["--reverse", "--no-merges"] + ([f"-S{text}"] if text else [])
+        if text and not path:
+            in_code = self._log(None, *options, exclude=("*.md", "*.rst", "*.txt", "docs/*"))
+            if in_code:
+                return in_code[:limit]
+        return self._log(path, *options)[:limit]
+
+    def _log(self, path: str | None, *options: str, exclude: tuple[str, ...] = ()) -> list[CommitInfo]:
+        args = [*options, "--format=%H%x1f%an%x1f%aI%x1f%s%x1f%b%x1e", self.commit_sha, "--"]
         if path:
             args.append(f":(literal){path}")
-        raw = self._repo.git.log(*args, kill_after_timeout=self._timeout_s)
+        args += [f":(exclude){pattern}" for pattern in exclude]
+        try:
+            raw = self._repo.git.log(*args, kill_after_timeout=self._timeout_s)
+        except GitCommandError as exc:
+            raise RepositoryUnavailableError("The history search did not finish.") from exc
         records = (r.strip("\n") for r in raw.split("\x1e"))
         return [CommitInfo(*(f.strip() for f in r.split("\x1f"))) for r in records if r]
 
