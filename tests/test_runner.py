@@ -48,6 +48,13 @@ def test_agent_can_abstain(ask):
     assert result.answer == "No Kafka code was found." and result.citations == []
 
 
+@pytest.mark.parametrize("ending", [".", " regarding Kafka."])
+def test_refusal_does_not_start_in_the_middle_of_a_sentence(ask, ending):
+    search = call("search_symbol_or_text", pattern="kafka")
+    result, _ = ask(search, f"I found no Kafka code, so INSUFFICIENT_EVIDENCE{ending}")
+    assert result.abstained and result.answer.startswith("I could not find enough evidence")
+
+
 def test_bad_citation_is_corrected_once(ask):
     result, model = ask(READ, BAD, GOOD)
     assert result.answer == GOOD

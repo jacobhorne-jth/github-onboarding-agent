@@ -1,6 +1,7 @@
 """The agent loop: agent <-> tools -> verify -> finalize."""
 
 import json
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -263,7 +264,11 @@ def build_graph(
             if require_code and not abstains and not _has_investigated(state["trace"]):
                 return send_back(READ_CODE_PROMPT, "nudged", "Reading the implementation first")
         if abstains:
-            reason = answer.split(ABSTAIN_MARKER, 1)[-1].strip(" :*\n")
+            before, _, after = answer.partition(ABSTAIN_MARKER)
+            reason = after.strip(" :*\n")
+            in_a_sentence = before.strip(" *`\n") and not re.match(r"[*`]*:", after)
+            if in_a_sentence or not re.search(r"\w", reason):
+                reason = ""  # only a fragment of the explanation follows the marker
             return {"answer": reason, "stop_reason": "insufficient_evidence"}
 
         evidence = state["evidence"]
