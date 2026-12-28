@@ -7,6 +7,8 @@ from formatting import (
     citation_label,
     citation_url,
     commit_url,
+    event_line,
+    event_status,
     format_args,
     format_latency,
     language,
@@ -92,6 +94,19 @@ def show_result(result: dict) -> None:
     )
     show_trace(result)
     show_sources(result)
+
+
+def ask_live(repo_id: str, sha: str, query: str) -> dict:
+    """Ask a question and show each step while the agent works."""
+    with st.status("Planning the investigation", expanded=True) as status:
+        for kind, data in api.ask(repo_id, sha, query):
+            if kind == "result":
+                return data
+            if line := event_line(data):
+                st.markdown(line)
+            if data["type"] not in ("tool_finished", "revising"):
+                status.update(label=event_status(data))
+    raise ApiError("The server stopped before finishing. Try again.")
 
 
 def show_exchange(exchange: dict) -> None:
@@ -206,11 +221,15 @@ query = st.chat_input("Ask how something works, where it lives, or why it change
 
 if query:
     exchange = {"query": query}
-    with st.spinner("Investigating the repository"):
+    live = st.empty()
+    with live.container():
+        with st.chat_message("user", avatar=":material/person:"):
+            st.markdown(query)
         try:
-            exchange["result"] = api.ask(repo_id, sha, query)
+            exchange["result"] = ask_live(repo_id, sha, query)
         except ApiError as exc:
             exchange["error"] = str(exc)
+    live.empty()
     history.insert(0, exchange)
 
 # Newest first, so an answer always appears right below the prompts.

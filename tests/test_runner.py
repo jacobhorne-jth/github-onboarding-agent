@@ -120,6 +120,29 @@ def test_malformed_and_excess_tool_calls_do_not_crash(ask):
     assert called == [m["tool_call_id"] for m in messages if m["role"] == "tool"]
 
 
+def test_events_follow_the_run(snapshot, store, repos_dir):
+    def run(on_event):
+        return run_onboarding_query(
+            "What does greet do?", snapshot.repo_id, snapshot.commit_sha,
+            settings=Settings(repos_dir=repos_dir), llm=ScriptedModel(READ, BAD, GOOD),
+            store=store, embedder=FakeEmbedder(), on_event=on_event,
+        )
+
+    events = []
+    result = run(events.append)
+    assert [e.type for e in events] == [
+        "thinking", "tool_started", "tool_finished", "thinking", "verifying", "revising",
+        "thinking", "verifying",
+    ]
+    assert events[2].result == result.tool_trace[0]
+
+    def stop(_event):
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        run(stop)
+
+
 def test_model_errors_reach_the_caller(ask):
     with pytest.raises(ModelError):
         ask(ModelError("down"))

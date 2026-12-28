@@ -1,6 +1,7 @@
 """Entry point for asking a question about an indexed commit."""
 
 import time
+from collections.abc import Callable
 
 from .config import Settings, get_settings
 from .embeddings import Embedder, get_embedder
@@ -8,7 +9,7 @@ from .errors import NotIndexedError
 from .graph import Limits, build_graph, initial_state
 from .indexing import namespace_for
 from .llm import ChatModel, OpenAIChatModel
-from .models import AgentResult
+from .models import AgentEvent, AgentResult
 from .repository import RepoRef, RepoSnapshot
 from .tools import Toolbox
 from .vector_store import VectorStore, get_store
@@ -23,12 +24,14 @@ def run_onboarding_query(
     llm: ChatModel | None = None,
     store: VectorStore | None = None,
     embedder: Embedder | None = None,
+    on_event: Callable[[AgentEvent], None] | None = None,
 ) -> AgentResult:
     """Answer a question using only the given commit of the given repository.
 
     An unanswerable question returns a result with abstained=True. Failures of
     configuration, GitHub, Pinecone or the model raise a subclass of AgentError.
     The keyword arguments replace the default services, for tests and evaluation.
+    on_event is called with each step as it happens. Raising from it stops the run.
     """
     started = time.perf_counter()
     settings = settings or get_settings()
@@ -43,7 +46,7 @@ def run_onboarding_query(
             raise NotIndexedError("This commit has not been indexed yet.")
         toolbox = Toolbox(snapshot, store, embedder or get_embedder(settings.embed_model))
         limits = Limits(settings.max_steps, settings.max_run_seconds)
-        state = build_graph(llm, toolbox, snapshot, limits).invoke(
+        state = build_graph(llm, toolbox, snapshot, limits, on_event).invoke(
             initial_state(query, snapshot), {"recursion_limit": 3 * settings.max_steps + 10}
         )
 

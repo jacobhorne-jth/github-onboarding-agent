@@ -2,6 +2,7 @@
 
 import json
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TypedDict
 
@@ -16,7 +17,7 @@ from .grounding import (
     seen_ranges,
 )
 from .llm import ChatModel, ModelReply, ToolCall
-from .models import StopReason, ToolCallEvent
+from .models import AgentEvent, StopReason, ToolCallEvent
 from .repository import RepoSnapshot
 from .tools import Toolbox, ToolOutput, is_implementation
 
@@ -119,13 +120,18 @@ def _assistant_message(reply: ModelReply) -> dict:
     return message
 
 
+def _parse_args(arguments: str) -> dict | None:
+    try:
+        args = json.loads(arguments or "{}")
+    except json.JSONDecodeError:
+        return None
+    return args if isinstance(args, dict) else None
+
+
 def _run_tool(toolbox: Toolbox, call: ToolCall) -> tuple[ToolOutput, ToolCallEvent]:
     started = time.perf_counter()
-    try:
-        args = json.loads(call.arguments or "{}")
-    except json.JSONDecodeError:
-        args = None
-    if isinstance(args, dict):
+    args = _parse_args(call.arguments)
+    if args is not None:
         output = toolbox.run(call.name, args)
     else:
         args = {"raw": call.arguments}
@@ -180,9 +186,19 @@ def _has_investigated(trace: list[ToolCallEvent]) -> bool:
     )
 
 
-def build_graph(llm: ChatModel, toolbox: Toolbox, snapshot: RepoSnapshot, limits: Limits):
+def build_graph(
+    llm: ChatModel,
+    toolbox: Toolbox,
+    snapshot: RepoSnapshot,
+    limits: Limits,
+    on_event: Callable[[AgentEvent], None] | None = None,
+):
     deadline = time.monotonic() + limits.max_run_seconds
     specs = toolbox.specs()
+
+    def emit(type_: str, state: AgentState, **details) -> None:
+        if on_event:
+            on_event(AgentEvent(type=type_, step=state["steps"], **details))
 
     def agent(state: AgentState) -> dict:
         remaining = deadline - time.monotonic()
@@ -204,6 +220,7 @@ def build_graph(llm: ChatModel, toolbox: Toolbox, snapshot: RepoSnapshot, limits
         else:
             choice = "auto" if state["trace"] else "required"
 
+        emit("thinking", state)
         # Half the remaining time, because the client may retry once.
         reply = llm.complete(messages, specs, choice, min(MAX_CALL_SECONDS, remaining / 2))
         return {
@@ -218,7 +235,9 @@ def build_graph(llm: ChatModel, toolbox: Toolbox, snapshot: RepoSnapshot, limits
         messages, trace, evidence = list(state["messages"]), list(state["trace"]), state["evidence"]
         for index, call in enumerate(state["reply"].tool_calls):
             if index < MAX_TOOL_CALLS_PER_STEP:
+                emit("tool_started", state, tool_name=call.name, args=_parse_args(call.arguments) or {})
                 output, event = _run_tool(toolbox, call)
+                emit("tool_finished", state, tool_name=call.name, result=event)
                 evidence.add(output)
                 trace.append(event)
                 content = output.content
@@ -228,7 +247,10 @@ def build_graph(llm: ChatModel, toolbox: Toolbox, snapshot: RepoSnapshot, limits
         return {"messages": messages, "trace": trace, "evidence": evidence}
 
     def verify(state: AgentState) -> dict:
-        def send_back(prompt: str, flag: str) -> dict:
+        emit("verifying", state)
+
+        def send_back(prompt: str, flag: str, why: str) -> dict:
+            emit("revising", state, detail=why)
             return {"messages": [*state["messages"], {"role": "user", "content": prompt}], flag: True}
 
         answer = normalize(state["reply"].text)
@@ -236,9 +258,9 @@ def build_graph(llm: ChatModel, toolbox: Toolbox, snapshot: RepoSnapshot, limits
         # Leave enough steps to read, answer, and correct citations once.
         if not state["nudged"] and state["steps"] <= limits.max_steps - 3:
             if abstains and len(state["trace"]) < MIN_SEARCHES_BEFORE_ABSTAINING:
-                return send_back(SEARCH_MORE_PROMPT, "nudged")
+                return send_back(SEARCH_MORE_PROMPT, "nudged", "Searching further before giving up")
             if not abstains and not _has_investigated(state["trace"]):
-                return send_back(READ_CODE_PROMPT, "nudged")
+                return send_back(READ_CODE_PROMPT, "nudged", "Reading the implementation first")
         if abstains:
             reason = answer.split(ABSTAIN_MARKER, 1)[-1].strip(" :*\n")
             return {"answer": reason, "stop_reason": "insufficient_evidence"}
@@ -249,7 +271,8 @@ def build_graph(llm: ChatModel, toolbox: Toolbox, snapshot: RepoSnapshot, limits
             return {"answer": answer, "report": report, "stop_reason": "answered"}
         framing_only = report.has_support and not report.uncredited and report.only_framing_uncited
         if not framing_only and not state["retried"] and state["steps"] < limits.max_steps:
-            return send_back(_retry_prompt(report, evidence), "retried")
+            prompt = _retry_prompt(report, evidence)
+            return send_back(prompt, "retried", "Correcting citations that failed the check")
 
         answer = remove_unverified(answer, evidence, snapshot)
         report = check(answer, evidence, snapshot)

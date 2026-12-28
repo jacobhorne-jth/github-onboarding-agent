@@ -1,9 +1,11 @@
+import json
+
 import pytest
 from streamlit.testing.v1 import AppTest
 
 from agent.demos import load_demos
 from agent.repository import RepoRef
-from frontend.formatting import link_citations, numbered
+from frontend.formatting import event_line, link_citations, numbered
 
 SHA = "a" * 40
 CITATION = {"file_path": "src/a.py", "start_line": 9, "end_line": 10, "snippet": "x = 1\ny = 2"}
@@ -22,6 +24,7 @@ RESULT = {
     "repo_id": "acme_demo",
     "commit_sha": SHA,
 }
+EVENT = {"type": "tool_finished", "step": 1, "result": RESULT["tool_trace"][0]}
 URL = f"https://github.com/acme/demo/blob/{SHA}/src/a.py?plain=1#L9-L10"
 
 
@@ -41,6 +44,14 @@ def test_snippets_keep_their_line_numbers():
     assert numbered(CITATION) == " 9  x = 1\n10  y = 2"
 
 
+def test_live_trace_lines():
+    line = event_line(EVENT)
+    assert "**read_file_range** `file_path='src/a.py'`" in line and "3 ms" in line
+    tricky = {**EVENT["result"], "args": {"pattern": "`a`\n# b"}, "ok": False}
+    assert "\n" not in event_line({**EVENT, "result": tricky})
+    assert event_line({"type": "thinking", "step": 0}) is None
+
+
 def test_demo_file_is_valid():
     demos = load_demos()
     assert len(demos) == 2
@@ -56,7 +67,7 @@ def app(monkeypatch):
     replies = {
         "/demos": [{"repo_id": "acme_demo", "commit_sha": SHA, "description": "Demo",
                     "prompts": ["How does it work?"], "ready": True}],
-        "/chat": RESULT,
+        "/stream": [{"type": "event", "data": EVENT}, {"type": "result", "data": RESULT}],
     }
 
     class Response:
@@ -65,6 +76,15 @@ def app(monkeypatch):
 
         def json(self):
             return self._body
+
+        def iter_lines(self):
+            return (json.dumps(line).encode() for line in self._body)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            pass
 
     def request(method, url, **_kwargs):
         reply = replies["/" + url.rsplit("/", 1)[-1]]
@@ -92,15 +112,24 @@ def test_starter_prompt_shows_answer_sources_and_trace(app):
 
 
 def test_abstention_is_visible(app):
-    app.replies["/chat"] = {**RESULT, "abstained": True, "answer": "No Kafka.", "citations": []}
+    result = {**RESULT, "abstained": True, "answer": "No Kafka.", "citations": []}
+    app.replies["/stream"] = [{"type": "result", "data": result}]
     app.run().chat_input[0].set_value("Kafka?").run()
     assert "No Kafka." in app.warning[0].value
 
 
 def test_chat_errors_are_readable(app):
-    app.replies["/chat"] = {"error": {"code": "model_unavailable", "message": "Model down."}}
-    app.run().chat_input[0].set_value("x").run()
-    assert app.error[0].value == "Model down." and not app.exception
+    error = {"code": "model_unavailable", "message": "Model down."}
+    replies = {
+        "Model down.": [{"type": "event", "data": EVENT}, {"type": "error", "data": error}],
+        "Refused.": {"error": {"code": "x", "message": "Refused."}},
+        "The server stopped before finishing. Try again.": [{"type": "event", "data": EVENT}],
+    }
+    app.run()
+    for message, reply in replies.items():
+        app.replies["/stream"] = reply
+        app.chat_input[0].set_value("x").run()
+        assert app.error[0].value == message and not app.exception
 
 
 def test_offline_backend_does_not_crash_the_page(app):

@@ -82,3 +82,33 @@ def format_latency(ms: float) -> str:
     if ms < 1:
         return "<1 ms"
     return f"{ms:.0f} ms" if ms < 1000 else f"{ms / 1000:.1f} s"
+
+
+def _code(text: str) -> str:
+    """Inline code that stays intact when the text has backticks or line breaks."""
+    return "`" + " ".join(text.replace("`", "'").split()) + "`"
+
+
+def event_line(event: dict) -> str | None:
+    """One line of the live trace, or None for events that only change the status."""
+    if event["type"] == "tool_finished":
+        result = event["result"]
+        mark = ":material/check:" if result["ok"] else ":material/close:"
+        return (
+            f"{mark} **{result['tool_name']}** {_code(format_args(result['args']))} "
+            f"→ {_code(result['result_summary'])} · {format_latency(result['latency_ms'])}"
+        )
+    if event["type"] == "revising":
+        return f":material/replay: {event['detail']}"
+    return None
+
+
+def event_status(event: dict) -> str:
+    """What the agent is doing right now."""
+    if event["type"] == "tool_started":
+        return f"Running {event['tool_name']}"
+    if event["type"] == "verifying":
+        return "Checking citations against the commit"
+    if event["type"] == "thinking" and event["step"]:
+        return f"Deciding what to do next (step {event['step'] + 1})"
+    return "Planning the investigation" if event["type"] == "thinking" else "Working"

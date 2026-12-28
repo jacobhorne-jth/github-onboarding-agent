@@ -1,3 +1,7 @@
+import asyncio
+import gc
+import json
+import threading
 import time
 
 import pytest
@@ -7,9 +11,10 @@ from agent import runner
 from agent.config import Settings
 from agent.errors import ModelError, VectorStoreError
 from agent.indexing import namespace_for
+from agent.models import AgentEvent
 from agent.repository import RepoRef
 from agent.vector_store import InMemoryVectorStore
-from backend.app import jobs
+from backend.app import jobs, streaming
 from backend.app.main import app
 from backend.app.routers import demos
 from tests.fakes import FakeEmbedder, ScriptedModel, call
@@ -56,6 +61,51 @@ def test_ingest_then_chat(services):
     assert body["citations"][0]["file_path"] == "README.md"
     assert body["tool_trace"][0]["tool_name"] == "read_file_range"
     assert ingest()["result"]["reused"]
+
+
+def stream(repo):
+    body = {"repo_id": repo["repo_id"], "commit_sha": repo["commit_sha"], "query": "What is it?"}
+    response = client.post("/chat/stream", json=body)
+    assert response.status_code == 200
+    return [json.loads(line) for line in response.text.splitlines()]
+
+
+def test_stream_sends_steps_then_the_result(services):
+    lines = stream(ingest()["result"])
+    assert [line["type"] for line in lines[:-1]] == ["event"] * (len(lines) - 1)
+    assert "tool_finished" in [line["data"]["type"] for line in lines[:-1]]
+    assert lines[-1]["type"] == "result" and lines[-1]["data"]["citations"]
+
+
+def test_stream_reports_errors_without_leaking(services):
+    repo = ingest()["result"]
+    services.replies = [ModelError("Model down.")]
+    assert stream(repo)[-1] == {
+        "type": "error", "data": {"code": "model_unavailable", "message": "Model down."}
+    }
+    services.replies = [RuntimeError("secret detail")]
+    assert stream(repo)[-1]["data"]["code"] == "internal_error"
+
+
+def test_stream_stops_working_when_the_client_leaves():
+    stopped = threading.Event()
+
+    def work(emit):
+        try:
+            for step in range(1000):
+                emit(AgentEvent(type="thinking", step=step))
+                time.sleep(0.01)
+        finally:
+            stopped.set()
+
+    async def leave_after_one_line():
+        body = streaming.stream(work).body_iterator
+        await anext(body)
+        await body.aclose()
+
+    asyncio.run(leave_after_one_line())
+    gc.collect()
+    assert stopped.wait(5)
 
 
 def test_failed_job_reports_why(services):

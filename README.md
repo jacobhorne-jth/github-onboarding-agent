@@ -76,7 +76,7 @@ result.abstained         # with result.stop_reason saying why
 result.token_usage
 ```
 
-Pass `llm=`, `store=` or `embedder=` to replace a service. `agent.vector_store.InMemoryVectorStore` works without Pinecone. Service failures raise a subclass of `agent.errors.AgentError`.
+Pass `on_event=` to receive each step as it happens, and `llm=`, `store=` or `embedder=` to replace a service. `agent.vector_store.InMemoryVectorStore` works without Pinecone. Service failures raise a subclass of `agent.errors.AgentError`.
 
 ## Evaluate it
 
@@ -99,6 +99,7 @@ It measures correctness against key facts, whether cited code supports each stat
 | `POST /ingest` | Start indexing a public GitHub repository; returns a job |
 | `GET /ingest/{job_id}` | Indexing progress and result |
 | `POST /chat` | Ask a question about an indexed commit |
+| `POST /chat/stream` | The same, sending each agent step as a JSON line |
 
 Errors have the form `{"error": {"code": "...", "message": "..."}}`.
 

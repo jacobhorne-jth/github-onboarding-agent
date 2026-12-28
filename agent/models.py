@@ -27,6 +27,17 @@ class ToolCallEvent(BaseModel):
     ok: bool = True
 
 
+class AgentEvent(BaseModel):
+    """Progress of a running query."""
+
+    type: Literal["thinking", "tool_started", "tool_finished", "verifying", "revising"]
+    step: int
+    tool_name: str | None = None
+    args: dict[str, Any] | None = None
+    result: ToolCallEvent | None = None
+    detail: str | None = None
+
+
 StopReason = Literal[
     "answered",
     "insufficient_evidence",
