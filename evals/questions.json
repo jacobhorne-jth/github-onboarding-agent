@@ -1,0 +1,654 @@
+{
+  "commits": {
+    "pallets_click": "fb0a8e1a6283e5267478120a6cc0a01909fff3b0",
+    "pallets_itsdangerous": "672971d66a2ef9f85151e53283113f33d642dabd"
+  },
+  "questions": [
+    {
+      "id": "click-args-to-callback",
+      "repo_id": "pallets_click",
+      "category": "flow",
+      "query": "How does a Click command go from raw arguments to calling the user's function?",
+      "answerable": true,
+      "key_facts": [
+        "Command.main creates a context with make_context",
+        "make_context calls parse_args, which processes the arguments into parameter values on the context (ctx.params)",
+        "Command.invoke calls the user's callback through ctx.invoke, passing ctx.params as keyword arguments"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/click/core.py",
+          "text": "with self.make_context(prog_name, args, **extra) as ctx:"
+        },
+        {
+          "file_path": "src/click/core.py",
+          "text": "self.parse_args(ctx, args)"
+        },
+        {
+          "file_path": "src/click/core.py",
+          "text": "return ctx.invoke(self.callback, **ctx.params)"
+        }
+      ]
+    },
+    {
+      "id": "click-runner-isolation",
+      "repo_id": "pallets_click",
+      "category": "flow",
+      "query": "How does CliRunner isolate a command while testing it?",
+      "answerable": true,
+      "key_facts": [
+        "It temporarily replaces sys.stdin, sys.stdout and sys.stderr with its own captured streams",
+        "It replaces the terminal prompt functions (visible or hidden prompts, or getchar) so that input comes from the supplied test input",
+        "It applies environment variable overrides and restores the original state afterwards"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/click/testing.py",
+          "text": "sys.stdout = _NamedTextIOWrapper("
+        },
+        {
+          "file_path": "src/click/testing.py",
+          "text": "termui.visible_prompt_func = visible_input"
+        },
+        {
+          "file_path": "src/click/testing.py",
+          "text": "os.environ[key] = value"
+        },
+        {
+          "file_path": "src/click/testing.py",
+          "text": "sys.stdout = old_stdout"
+        }
+      ]
+    },
+    {
+      "id": "click-value-precedence",
+      "repo_id": "pallets_click",
+      "category": "flow",
+      "query": "In what order does Click look for a parameter's value when several sources provide one?",
+      "answerable": true,
+      "key_facts": [
+        "The command line comes first",
+        "Environment variables come second, before the default map",
+        "The default map comes before the parameter's own default, which is last"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/click/core.py",
+          "text": "sourced from the environment variable, the default map, or the parameter's"
+        },
+        {
+          "file_path": "src/click/core.py",
+          "text": "source = ParameterSource.DEFAULT_MAP"
+        }
+      ]
+    },
+    {
+      "id": "click-auto-envvar",
+      "repo_id": "pallets_click",
+      "category": "detail",
+      "query": "How is the environment variable name built when auto_envvar_prefix is set, and when is it used?",
+      "answerable": true,
+      "key_facts": [
+        "The name is the prefix, an underscore, and the parameter name in upper case",
+        "It is only used when the option's explicitly configured envvar did not provide a value"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/click/core.py",
+          "text": "envvar = f\"{ctx.auto_envvar_prefix}_{self.name.upper()}\""
+        },
+        {
+          "file_path": "src/click/core.py",
+          "text": "rv = super().resolve_envvar_value(ctx)"
+        }
+      ]
+    },
+    {
+      "id": "click-exit-codes",
+      "repo_id": "pallets_click",
+      "category": "detail",
+      "query": "Which exit codes do ClickException and UsageError use?",
+      "answerable": true,
+      "key_facts": [
+        "ClickException uses exit code 1",
+        "UsageError uses exit code 2"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/click/exceptions.py",
+          "text": "exit_code: t.ClassVar[int] = 1"
+        },
+        {
+          "file_path": "src/click/exceptions.py",
+          "text": "exit_code: t.ClassVar[int] = 2"
+        }
+      ]
+    },
+    {
+      "id": "click-standalone-mode",
+      "repo_id": "pallets_click",
+      "category": "flow",
+      "query": "What changes when a command is run with standalone_mode=False?",
+      "answerable": true,
+      "key_facts": [
+        "The command's return value is returned to the caller instead of the process exiting",
+        "ClickException is raised to the caller instead of being shown as an error message"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/click/core.py",
+          "text": "if not standalone_mode:"
+        },
+        {
+          "file_path": "src/click/core.py",
+          "text": "report, exit_code = e.show, e.exit_code"
+        }
+      ]
+    },
+    {
+      "id": "click-chain-mode",
+      "repo_id": "pallets_click",
+      "category": "flow",
+      "query": "How does a Group with chain=True run its subcommands, and what does the result callback receive?",
+      "answerable": true,
+      "key_facts": [
+        "It creates the contexts for all of the subcommands first and then invokes them in order",
+        "The result callback receives a list of the subcommands' return values"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/click/core.py",
+          "text": "contexts.append(sub_ctx)"
+        },
+        {
+          "file_path": "src/click/core.py",
+          "text": "rv.append(sub_ctx.command.invoke(sub_ctx))"
+        },
+        {
+          "file_path": "src/click/core.py",
+          "text": "return _process_result(rv)"
+        }
+      ]
+    },
+    {
+      "id": "click-intrange-clamp",
+      "repo_id": "pallets_click",
+      "category": "detail",
+      "query": "What does IntRange do with a value outside the range, with and without clamp?",
+      "answerable": true,
+      "key_facts": [
+        "Without clamp, the conversion fails with an error that the value is not in the range",
+        "With clamp=True, the value is changed to the nearest allowed boundary"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/click/types.py",
+          "text": "if self.clamp:"
+        },
+        {
+          "file_path": "src/click/types.py",
+          "text": "{value} is not in the range {range}."
+        }
+      ]
+    },
+    {
+      "id": "click-completion-shells",
+      "repo_id": "pallets_click",
+      "category": "recent",
+      "query": "Which shells have built-in completion support, and how would I add another one?",
+      "answerable": true,
+      "key_facts": [
+        "Bash, Zsh, Fish and PowerShell are all supported",
+        "A new shell is added by subclassing ShellComplete and registering the class with add_completion_class"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/click/shell_completion.py",
+          "text": "\"powershell\": PowerShellComplete,"
+        },
+        {
+          "file_path": "src/click/shell_completion.py",
+          "text": "def add_completion_class("
+        }
+      ]
+    },
+    {
+      "id": "click-confirmation-option",
+      "repo_id": "pallets_click",
+      "category": "detail",
+      "query": "What does confirmation_option add, and what happens if the user declines?",
+      "answerable": true,
+      "key_facts": [
+        "It adds a --yes option that prompts for confirmation when it is not passed",
+        "If the user declines, the command aborts"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/click/decorators.py",
+          "text": "param_decls = (\"--yes\",)"
+        },
+        {
+          "file_path": "src/click/decorators.py",
+          "text": "ctx.abort()"
+        }
+      ]
+    },
+    {
+      "id": "click-password-option",
+      "repo_id": "pallets_click",
+      "category": "detail",
+      "query": "What defaults does password_option set?",
+      "answerable": true,
+      "key_facts": [
+        "The option name defaults to --password",
+        "It prompts for the value and asks for it again to confirm",
+        "The input is hidden"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/click/decorators.py",
+          "text": "param_decls = (\"--password\",)"
+        },
+        {
+          "file_path": "src/click/decorators.py",
+          "text": "kwargs.setdefault(\"confirmation_prompt\", True)"
+        },
+        {
+          "file_path": "src/click/decorators.py",
+          "text": "kwargs.setdefault(\"hide_input\", True)"
+        }
+      ]
+    },
+    {
+      "id": "click-parser-removal",
+      "repo_id": "pallets_click",
+      "category": "recent",
+      "query": "What happened to OptionParser in Click 9.0, and what should code that still needs it use?",
+      "answerable": true,
+      "key_facts": [
+        "OptionParser was removed",
+        "Command.parse_args now parses the arguments directly",
+        "The changelog recommends optparse from the standard library for code that needs the old parser"
+      ],
+      "evidence": [
+        {
+          "file_path": "CHANGES.md",
+          "text": "parses arguments directly."
+        },
+        {
+          "file_path": "CHANGES.md",
+          "text": "Use `optparse` from the standard library if you need the old parser."
+        }
+      ]
+    },
+    {
+      "id": "click-runner-capture",
+      "repo_id": "pallets_click",
+      "category": "recent",
+      "query": "What is the difference between capture=\"sys\" and capture=\"fd\" in CliRunner?",
+      "answerable": true,
+      "key_facts": [
+        "sys is the default and captures only Python-level writes",
+        "fd redirects file descriptors 1 and 2, so it also catches output from subprocesses or C extensions",
+        "fd is not supported on Windows"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/click/testing.py",
+          "text": "captures Python-level writes only and leaves"
+        },
+        {
+          "file_path": "src/click/testing.py",
+          "text": "output from stale stream references, C extensions, and subprocesses."
+        },
+        {
+          "file_path": "src/click/testing.py",
+          "text": "is not supported on Windows. Use 'sys'."
+        }
+      ]
+    },
+    {
+      "id": "click-python-support",
+      "repo_id": "pallets_click",
+      "category": "recent",
+      "query": "What is the minimum Python version at this commit, and which version was dropped for 9.0?",
+      "answerable": true,
+      "key_facts": [
+        "The minimum is Python 3.11",
+        "Support for Python 3.10 was dropped"
+      ],
+      "evidence": [
+        {
+          "file_path": "pyproject.toml",
+          "text": "requires-python = \">=3.11\""
+        },
+        {
+          "file_path": "CHANGES.md",
+          "text": "Drop support for Python 3.10."
+        }
+      ]
+    },
+    {
+      "id": "click-history-context-settings",
+      "repo_id": "pallets_click",
+      "category": "history",
+      "query": "When was the context_settings parameter added to CliRunner.invoke, and by whom?",
+      "answerable": true,
+      "key_facts": [
+        "It was added on 2026-11-06 (November 2026)",
+        "The commit author is Rowlando13"
+      ],
+      "evidence_commit": "fdb65f4809719580436acb067410cec64433e5de"
+    },
+    {
+      "id": "itsd-verify-signature",
+      "repo_id": "pallets_itsdangerous",
+      "category": "flow",
+      "query": "How does Signer.verify_signature check a signature?",
+      "answerable": true,
+      "key_facts": [
+        "It base64-decodes the signature and returns False if that fails",
+        "It derives a key from each secret key and tries them from newest to oldest",
+        "It returns True on the first match and False if no key matches"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/itsdangerous/signer.py",
+          "text": "sig = base64_decode(sig)"
+        },
+        {
+          "file_path": "src/itsdangerous/signer.py",
+          "text": "for secret_key in reversed(self.secret_keys):"
+        },
+        {
+          "file_path": "src/itsdangerous/signer.py",
+          "text": "if self.algorithm.verify_signature(key, value, sig):"
+        }
+      ]
+    },
+    {
+      "id": "itsd-key-rotation",
+      "repo_id": "pallets_itsdangerous",
+      "category": "flow",
+      "query": "How do I rotate secret keys without invalidating existing tokens?",
+      "answerable": true,
+      "key_facts": [
+        "Pass a list of secret keys ordered from oldest to newest",
+        "The newest (last) key is used for signing",
+        "The older keys in the list are still accepted when verifying"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/itsdangerous/signer.py",
+          "text": "list of keys, oldest to newest, to support key rotation."
+        },
+        {
+          "file_path": "src/itsdangerous/signer.py",
+          "text": "oldest to newest. The newest (last) key is used for signing."
+        }
+      ]
+    },
+    {
+      "id": "itsd-expired-token",
+      "repo_id": "pallets_itsdangerous",
+      "category": "flow",
+      "query": "What happens when a timed token has expired?",
+      "answerable": true,
+      "key_facts": [
+        "TimestampSigner.unsign raises SignatureExpired when the age is greater than max_age",
+        "The exception carries the payload or the date the value was signed",
+        "TimedSerializer.loads re-raises it immediately without trying the other signers"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/itsdangerous/timed.py",
+          "text": "if age > max_age:"
+        },
+        {
+          "file_path": "src/itsdangerous/timed.py",
+          "text": "date_signed=self.timestamp_to_datetime(ts_int),"
+        },
+        {
+          "file_path": "src/itsdangerous/timed.py",
+          "text": "expired. Do not try the next signer."
+        }
+      ]
+    },
+    {
+      "id": "itsd-future-timestamp",
+      "repo_id": "pallets_itsdangerous",
+      "category": "detail",
+      "query": "What happens if a token's timestamp is in the future when max_age is given?",
+      "answerable": true,
+      "key_facts": [
+        "It is rejected with SignatureExpired because the age is below zero"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/itsdangerous/timed.py",
+          "text": "if age < 0:"
+        }
+      ]
+    },
+    {
+      "id": "itsd-signer-defaults",
+      "repo_id": "pallets_itsdangerous",
+      "category": "detail",
+      "query": "Which hash and key derivation does Signer use by default?",
+      "answerable": true,
+      "key_facts": [
+        "SHA-1 is the default digest, used with HMAC",
+        "django-concat is the default key derivation"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/itsdangerous/signer.py",
+          "text": "default_digest_method: t.Any = staticmethod(_lazy_sha1)"
+        },
+        {
+          "file_path": "src/itsdangerous/signer.py",
+          "text": "default_key_derivation: str = \"django-concat\""
+        }
+      ]
+    },
+    {
+      "id": "itsd-custom-serializer",
+      "repo_id": "pallets_itsdangerous",
+      "category": "flow",
+      "query": "How can I use a serialization format other than JSON?",
+      "answerable": true,
+      "key_facts": [
+        "Pass an object through the serializer argument of Serializer",
+        "The object must provide dumps and loads methods"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/itsdangerous/serializer.py",
+          "text": ":param serializer: An object that provides ``dumps`` and ``loads``"
+        },
+        {
+          "file_path": "src/itsdangerous/serializer.py",
+          "text": "default_serializer: _PDataSerializer[t.Any] = json"
+        }
+      ]
+    },
+    {
+      "id": "itsd-url-safe-format",
+      "repo_id": "pallets_itsdangerous",
+      "category": "flow",
+      "query": "How does URLSafeSerializer encode the payload, and when is it compressed?",
+      "answerable": true,
+      "key_facts": [
+        "The payload is serialized to JSON and base64-encoded",
+        "zlib compression is kept only when it makes the payload shorter",
+        "A leading dot marks a compressed payload"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/itsdangerous/url_safe.py",
+          "text": "if len(compressed) < (len(json) - 1):"
+        },
+        {
+          "file_path": "src/itsdangerous/url_safe.py",
+          "text": "base64d = b\".\" + base64d"
+        }
+      ]
+    },
+    {
+      "id": "itsd-separator-rule",
+      "repo_id": "pallets_itsdangerous",
+      "category": "detail",
+      "query": "Why does Signer reject some separators?",
+      "answerable": true,
+      "key_facts": [
+        "It raises ValueError when the separator is in the base64 alphabet (ASCII letters, digits, '-', '_' or '=')",
+        "Such a separator could be part of the signature itself"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/itsdangerous/signer.py",
+          "text": "if self.sep in _base64_alphabet:"
+        },
+        {
+          "file_path": "src/itsdangerous/signer.py",
+          "text": "contained in the signature itself. ASCII letters,"
+        }
+      ]
+    },
+    {
+      "id": "itsd-fallback-signers",
+      "repo_id": "pallets_itsdangerous",
+      "category": "detail",
+      "query": "What are fallback_signers and in which forms can they be given?",
+      "answerable": true,
+      "key_facts": [
+        "They are tried when unsigning with the configured signer fails",
+        "Each can be a dict of signer keyword arguments, a Signer class, or a tuple of a class and keyword arguments"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/itsdangerous/serializer.py",
+          "text": "of ``signer_kwargs``, a ``Signer`` class, or a tuple of"
+        },
+        {
+          "file_path": "src/itsdangerous/serializer.py",
+          "text": "for fallback in self.fallback_signers:"
+        }
+      ]
+    },
+    {
+      "id": "itsd-exception-hierarchy",
+      "repo_id": "pallets_itsdangerous",
+      "category": "detail",
+      "query": "Does catching BadSignature also catch an expired token and an invalid payload?",
+      "answerable": true,
+      "key_facts": [
+        "SignatureExpired is caught, because it is a subclass of BadSignature through BadTimeSignature",
+        "BadPayload is not caught, because it derives directly from BadData"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/itsdangerous/exc.py",
+          "text": "class SignatureExpired(BadTimeSignature):"
+        },
+        {
+          "file_path": "src/itsdangerous/exc.py",
+          "text": "class BadPayload(BadData):"
+        }
+      ]
+    },
+    {
+      "id": "itsd-lazy-sha1",
+      "repo_id": "pallets_itsdangerous",
+      "category": "recent",
+      "query": "Why is hashlib.sha1 looked up lazily instead of at import time?",
+      "answerable": true,
+      "key_facts": [
+        "SHA-1 may be missing in FIPS builds of Python",
+        "Accessing it at import time would fail before a developer can configure a different digest"
+      ],
+      "evidence": [
+        {
+          "file_path": "src/itsdangerous/signer.py",
+          "text": "SHA-1, in which case the import and use as a default would fail before the"
+        }
+      ]
+    },
+    {
+      "id": "itsd-history-version-attribute",
+      "repo_id": "pallets_itsdangerous",
+      "category": "history",
+      "query": "When was the deprecated __version__ code removed from the package's __init__.py, and by whom?",
+      "answerable": true,
+      "key_facts": [
+        "It was removed on 2025-05-28 (May 2025)",
+        "The commit author is David Lord"
+      ],
+      "evidence_commit": "4bb03cd"
+    },
+    {
+      "id": "click-no-graphql",
+      "repo_id": "pallets_click",
+      "category": "unanswerable",
+      "query": "How does Click's built-in GraphQL server resolve queries?",
+      "answerable": false,
+      "absent_pattern": "graphql"
+    },
+    {
+      "id": "click-no-oauth",
+      "repo_id": "pallets_click",
+      "category": "unanswerable",
+      "query": "Where does Click implement the OAuth login flow for commands?",
+      "answerable": false,
+      "absent_pattern": "oauth|openid"
+    },
+    {
+      "id": "click-no-telemetry",
+      "repo_id": "pallets_click",
+      "category": "unanswerable",
+      "query": "How do I turn off the usage telemetry that Click sends?",
+      "answerable": false,
+      "absent_pattern": "telemetry|analytics"
+    },
+    {
+      "id": "click-no-nushell",
+      "repo_id": "pallets_click",
+      "category": "unanswerable",
+      "query": "How does Click generate its completion script for Nushell?",
+      "answerable": false,
+      "absent_pattern": "nushell"
+    },
+    {
+      "id": "itsd-no-rsa",
+      "repo_id": "pallets_itsdangerous",
+      "category": "unanswerable",
+      "query": "Where is RSA public key signing implemented?",
+      "answerable": false,
+      "absent_pattern": "\\brsa\\b|ed25519|ecdsa|public.key"
+    },
+    {
+      "id": "itsd-no-encryption",
+      "repo_id": "pallets_itsdangerous",
+      "category": "unanswerable",
+      "query": "Which cipher does the library use to encrypt payloads?",
+      "answerable": false,
+      "absent_pattern": "encrypt|cipher|fernet"
+    },
+    {
+      "id": "itsd-no-revocation",
+      "repo_id": "pallets_itsdangerous",
+      "category": "unanswerable",
+      "query": "How does the token revocation list work?",
+      "answerable": false,
+      "absent_pattern": "revoke|revocation|blacklist|blocklist|denylist"
+    },
+    {
+      "id": "itsd-no-rate-limit",
+      "repo_id": "pallets_itsdangerous",
+      "category": "unanswerable",
+      "query": "How is rate limiting of failed signature checks configured?",
+      "answerable": false,
+      "absent_pattern": "rate.limit|throttl"
+    }
+  ]
+}

@@ -51,7 +51,8 @@ def normalize(answer: str) -> str:
     return re.sub(r"\[`([^`\n]+)`\]", r"[\1]", answer).strip()
 
 
-def _references(text: str) -> tuple[list[tuple[str, int, int]], list[str]]:
+def find_references(text: str) -> tuple[list[tuple[str, int, int]], list[str]]:
+    """Return the (path, start, end) and commit references cited in the text."""
     text = _INLINE_CODE.sub("", _FENCE.sub("", text))
     files, commits = [], []
     for group in _BRACKET.findall(text):
@@ -61,7 +62,7 @@ def _references(text: str) -> tuple[list[tuple[str, int, int]], list[str]]:
     return files, commits
 
 
-def _blocks(answer: str) -> list[str]:
+def split_blocks(answer: str) -> list[str]:
     """Split into paragraphs and list items. A code block joins the text before it."""
     blocks: list[str] = []
     fenced = after_blank = False
@@ -82,7 +83,8 @@ def _blocks(answer: str) -> list[str]:
     return blocks
 
 
-def _needs_citation(block: str) -> bool:
+def needs_citation(block: str) -> bool:
+    """Whether a block makes a statement, unlike a heading or a lead-in."""
     text = _FENCE.sub("", block).strip()
     if not text or text.startswith("#") or text.endswith(":"):
         return False
@@ -107,7 +109,7 @@ def check(answer: str, evidence: Evidence, snapshot: RepoSnapshot) -> GroundingR
     citations: dict[tuple, Citation] = {}
     commits: dict[str, CommitCitation] = {}
     invalid: list[str] = []
-    files, shas = _references(answer)
+    files, shas = find_references(answer)
     for path, start, end in dict.fromkeys(files):
         if _is_supported(evidence, snapshot, path, start, end):
             snippet = "\n".join(snapshot.read_lines(path)[start - 1 : end])
@@ -124,10 +126,10 @@ def check(answer: str, evidence: Evidence, snapshot: RepoSnapshot) -> GroundingR
             )
         else:
             invalid.append(f"commit {sha}")
-    uncited = [b for b in _blocks(answer) if _needs_citation(b) and not any(_references(b))]
+    uncited = [b for b in split_blocks(answer) if needs_citation(b) and not any(find_references(b))]
     return GroundingReport(list(citations.values()), list(commits.values()), invalid, uncited)
 
 
 def remove_uncited(answer: str) -> str:
-    kept = [b for b in _blocks(answer) if not _needs_citation(b) or any(_references(b))]
+    kept = [b for b in split_blocks(answer) if not needs_citation(b) or any(find_references(b))]
     return re.sub(r"\n{3,}", "\n\n", "\n".join(kept)).strip()

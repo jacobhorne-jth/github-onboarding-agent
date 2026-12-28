@@ -78,6 +78,18 @@ result.token_usage
 
 Pass `llm=`, `store=` or `embedder=` to replace a service. `agent.vector_store.InMemoryVectorStore` works without Pinecone. Service failures raise a subclass of `agent.errors.AgentError`.
 
+## Evaluate it
+
+The evaluation asks the agent and the original single-shot pipeline the same 35 questions about the two demo repositories. Eight ask about features that do not exist.
+
+```bash
+python -m evals.run --check    # verify the reference answers against the code, no keys needed
+python -m evals.run --smoke    # 3 questions, to test the setup
+python -m evals.run            # everything
+```
+
+It measures correctness against key facts, whether cited code supports each statement, abstention precision and recall, latency and cost. A separate model does the grading and is not told which system wrote an answer. Results are written to `evals/results/report.md` and `report.json`. An interrupted run continues where it stopped.
+
 ## API
 
 | Endpoint | Purpose |

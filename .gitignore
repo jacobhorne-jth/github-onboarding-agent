@@ -20,3 +20,7 @@ venv/
 
 # test cache
 .pytest_cache/
+
+# evaluation working files
+evals/results/records-*.jsonl
+evals/results/partial-report.*

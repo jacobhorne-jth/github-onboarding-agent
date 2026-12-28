@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
@@ -29,6 +30,25 @@ class ChatModel(Protocol):
         ...
 
 
+@contextmanager
+def openai_errors(model: str):
+    """Turn OpenAI client failures into readable ModelErrors."""
+    import openai
+
+    try:
+        yield
+    except openai.AuthenticationError as exc:
+        raise ModelError("OpenAI rejected the API key.") from exc
+    except openai.RateLimitError as exc:
+        raise ModelError("The OpenAI rate limit or quota was reached. Try again later.") from exc
+    except openai.APITimeoutError as exc:
+        raise ModelError("OpenAI took too long to respond. Try again.") from exc
+    except openai.BadRequestError as exc:
+        raise ModelError(f"OpenAI rejected the request for model '{model}'.") from exc
+    except openai.OpenAIError as exc:
+        raise ModelError("The OpenAI request failed. Try again shortly.") from exc
+
+
 class OpenAIChatModel:
     def __init__(self, api_key: str, model: str):
         if not api_key:
@@ -41,27 +61,18 @@ class OpenAIChatModel:
     def complete(
         self, messages: list[dict], tools: list[dict], tool_choice: ToolChoice, timeout_s: float
     ) -> ModelReply:
-        import openai
-
-        try:
+        options: dict = {}
+        if tools:
+            options["tools"] = [{"type": "function", "function": spec} for spec in tools]
+            options["tool_choice"] = tool_choice
+        with openai_errors(self._model):
             response = self._client.chat.completions.create(
                 model=self._model,
                 messages=messages,
-                tools=[{"type": "function", "function": spec} for spec in tools],
-                tool_choice=tool_choice,
                 temperature=0,
                 timeout=timeout_s,
+                **options,
             )
-        except openai.AuthenticationError as exc:
-            raise ModelError("OpenAI rejected the API key.") from exc
-        except openai.RateLimitError as exc:
-            raise ModelError("The OpenAI rate limit or quota was reached. Try again later.") from exc
-        except openai.APITimeoutError as exc:
-            raise ModelError("OpenAI took too long to respond. Try again.") from exc
-        except openai.BadRequestError as exc:
-            raise ModelError(f"OpenAI rejected the request for model '{self._model}'.") from exc
-        except openai.OpenAIError as exc:
-            raise ModelError("The OpenAI request failed. Try again shortly.") from exc
 
         message = response.choices[0].message
         usage = response.usage
