@@ -64,16 +64,23 @@ class RecordLog:
             file.write(record.model_dump_json() + "\n")
 
 
-def fingerprint(settings: Settings, judge_model: str) -> str:
-    """Changes whenever answers or grades could, so stale results are not reused."""
-    digest = hashlib.sha256()
-    config = [settings.openai_model, judge_model, settings.embed_model,
-              settings.max_steps, settings.max_run_seconds]
-    digest.update(json.dumps(config).encode())
-    code = [*(ROOT / "agent").glob("*.py"), *(ROOT / "evals" / n for n in ("systems.py", "judge.py"))]
-    for path in [QUESTIONS_FILE, *sorted(code)]:
+def _digest(config: list, paths: list[Path]) -> str:
+    digest = hashlib.sha256(json.dumps(config).encode())
+    for path in paths:
         digest.update(path.read_bytes())
     return digest.hexdigest()[:10]
+
+
+def answer_version(settings: Settings) -> str:
+    """Changes whenever answers could, so that stale ones are not reused."""
+    config = [settings.openai_model, settings.embed_model, settings.max_steps, settings.max_run_seconds]
+    code = sorted((ROOT / "agent").glob("*.py"))
+    return _digest(config, [QUESTIONS_FILE, *code, ROOT / "evals" / "systems.py"])
+
+
+def judge_version(judge_model: str) -> str:
+    """Changes whenever grades could. Saved answers are then graded again."""
+    return _digest([judge_model], [ROOT / "evals" / "judge.py"])
 
 
 def code_version() -> str:
@@ -112,11 +119,14 @@ def collect_answers(questions: list[Question], systems: list, log: RecordLog, re
                 raise ModelError(f"Stopped after {failures} failures in a row. Last: {record.error}")
 
 
-def grade_answers(questions: list[Question], log: RecordLog, model: JudgeModel) -> None:
+def grade_answers(
+    questions: list[Question], log: RecordLog, model: JudgeModel, version: str = ""
+) -> None:
     by_id = {q.id: q for q in questions}
     pending = [
         r for r in log.records.values()
-        if r.question_id in by_id and r.output and not r.judgement
+        if r.question_id in by_id and r.output
+        and not (r.judgement and r.judge_version == version)
     ]
     if pending:
         print(f"Grading {len(pending)} answers", flush=True)
@@ -125,9 +135,11 @@ def grade_answers(questions: list[Question], log: RecordLog, model: JudgeModel) 
         for future in as_completed(futures):
             record = futures[future]
             try:
-                log.save(record.model_copy(update={"judgement": future.result(), "error": None}))
+                graded = {"judgement": future.result(), "judge_version": version, "error": None}
+                log.save(record.model_copy(update=graded))
             except AgentError as exc:
-                log.save(record.model_copy(update={"error": f"Grading failed: {exc}"}))
+                failed = {"judgement": None, "error": f"Grading failed: {exc}"}
+                log.save(record.model_copy(update=failed))
                 print(f"{record.question_id} {record.system}: grading failed: {exc}", flush=True)
 
 
@@ -209,14 +221,14 @@ def main() -> int:
             ) as snapshot:
                 index_snapshot(snapshot, store, embedder)
 
-        path = RESULTS_DIR / f"records-{fingerprint(settings, args.judge_model)}-{args.store}.jsonl"
+        path = RESULTS_DIR / f"records-{answer_version(settings)}-{args.store}.jsonl"
         if args.fresh:
             path.unlink(missing_ok=True)
         log = RecordLog(path)
         classes = {"baseline": BaselineSystem, "agent": AgentSystem}
         systems = [classes[name](settings, llm, store, embedder) for name in dict.fromkeys(args.systems)]
         collect_answers(questions, systems, log)
-        grade_answers(questions, log, judge_model)
+        grade_answers(questions, log, judge_model, judge_version(args.judge_model))
     except AgentError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1

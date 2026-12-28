@@ -59,6 +59,7 @@ def _detail(question: Question, record: Record, model: str) -> dict:
     return {
         "grade": grade(question, judgement),
         "declined": refused(judgement),
+        "refusal_quote": judgement.refusal_quote,
         "facts_covered": judgement.facts_covered,
         "contradictions": judgement.contradictions,
         "answer": output.answer,
@@ -153,7 +154,7 @@ def to_markdown(report: dict) -> str:
         "## How to read this",
         "",
         "- **Fully correct** covers answerable questions only: every key fact is stated and none is contradicted.",
-        "- **Abstention precision** is the share of refusals that were right. **Recall** is the share of unanswerable questions that were refused. The judge decides what counts as a refusal, by the same rule for both systems.",
+        "- **Abstention precision** is the share of refusals that were right. **Recall** is the share of unanswerable questions that were refused. The judge has to quote the sentence that refuses, by the same rule for both systems. An answer that ignores the question is wrong, not a refusal.",
         "- **Cited statements fully supported** is judged from the cited text alone. Partial support does not count.",
         "- The baseline keeps the original queries, ranking and prompt, but uses the improved index. Its prompt asks for a fixed onboarding outline and never mentions refusing.",
         "- Latency is measured one question at a time. Cost uses list prices without caching discounts, and excludes the judge.",

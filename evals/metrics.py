@@ -26,6 +26,7 @@ class Record(BaseModel):
     system: str
     output: SystemOutput | None = None
     judgement: Judgement | None = None
+    judge_version: str | None = None
     error: str | None = None
 
 
@@ -38,7 +39,7 @@ def cost_usd(model: str, input_tokens: int, output_tokens: int) -> float | None:
 
 def refused(judgement: Judgement) -> bool:
     """An answer that states key facts is not a refusal, even if it rules something out."""
-    return judgement.declined and not any(judgement.facts_covered)
+    return bool(judgement.refusal_quote) and not any(judgement.facts_covered)
 
 
 def grade(question: Question, judgement: Judgement) -> Grade:

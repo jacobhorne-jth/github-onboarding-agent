@@ -44,7 +44,8 @@ class FakeJudge:
             facts = user.split("<facts>\n")[1].split("\n</facts>")[0].split("\n")
             declined = "evidence" in user.split("<answer>")[1]
             graded = [{"number": i, "covered": not declined} for i, _ in enumerate(facts, 1)]
-            return {"facts": graded, "contradictions": [], "declined": declined}, 10, 5
+            return {"facts": graded, "contradictions": [],
+                    "refusal_quote": "no evidence of Kafka" if declined else ""}, 10, 5
         count = user.count("</statement>")
         claims = [{"number": i, "reason": "", "verdict": "supported"} for i in range(1, count + 1)]
         return {"claims": claims}, 10, 5
@@ -123,6 +124,29 @@ def test_judge_fails_nonexistent_sources_without_asking(snapshot):
     assert "Bad claim" not in model.prompts[1]
 
 
+@pytest.mark.parametrize("answer, quote, kept", [
+    ("There is **no** Kafka code here.", "There is no Kafka code here.", True),
+    ("Kafka is great.", "There is no Kafka code here.", False),
+    ("Kafka is great.", "", False),
+])
+def test_refusals_must_be_quoted_from_the_answer(snapshot, answer, quote, kept):
+    class Quoting(FakeJudge):
+        def grade(self, *args):
+            reply, *tokens = super().grade(*args)
+            return reply | {"refusal_quote": quote}, *tokens
+
+    result = judge(Quoting(), question(snapshot), output(answer=answer))
+    assert bool(result.refusal_quote) is kept
+
+
+def test_changed_judge_grades_saved_answers_again(snapshot, tmp_path):
+    log, model = RecordLog(tmp_path / "r.jsonl"), FakeJudge()
+    log.save(Record(question_id="q1", system="agent", output=output()))
+    for version in ("a", "a", "b"):
+        grade_answers([question(snapshot)], log, model, version)
+    assert len(model.prompts) == 2
+
+
 def test_incomplete_judge_replies_are_rejected(snapshot):
     class Lazy(FakeJudge):
         def grade(self, *args):
@@ -147,7 +171,7 @@ def test_incomplete_judge_replies_are_rejected(snapshot):
     ],
 )
 def test_grades(snapshot, answerable, declined, covered, contradictions, expected):
-    judgement = Judgement(declined=declined, facts_covered=covered, contradictions=contradictions)
+    judgement = Judgement(refusal_quote="Not there." if declined else "", facts_covered=covered, contradictions=contradictions)
     assert grade(question(snapshot, answerable=answerable), judgement) == expected
 
 
@@ -165,11 +189,11 @@ def test_summary_counts(snapshot):
                       judgement=Judgement(**judgement))
 
     records = [
-        record("right", 1000, declined=False, facts_covered=[True, True],
+        record("right", 1000, facts_covered=[True, True],
                claim_verdicts=["supported", "supported", "partial"]),
-        record("refused", 2000, declined=True, facts_covered=[False, False]),
-        record("trick", 3000, declined=True),
-        record("fooled", 9000, declined=False, claim_verdicts=["unsupported"]),
+        record("refused", 2000, refusal_quote="No.", facts_covered=[False, False]),
+        record("trick", 3000, refusal_quote="No."),
+        record("fooled", 9000, claim_verdicts=["unsupported"]),
         Record(question_id="broken", system="agent", error="down"),
     ]
     s = summarize(questions, records, "gpt-4o-mini")
