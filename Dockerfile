@@ -13,7 +13,7 @@ ENV PATH=/home/app/.local/bin:$PATH \
     REPOS_DIR=/app/.repos \
     FASTEMBED_CACHE_PATH=/app/.models
 
-COPY requirements.txt .
+COPY requirements.txt constraints.txt ./
 RUN pip install --user --no-cache-dir -r requirements.txt
 
 COPY agent agent

@@ -171,6 +171,13 @@ pytest -m "not model"     # skip the test that downloads the embedding model
 
 Tests use local Git repositories and stand-in services, so they need no keys.
 
+`constraints.txt` pins the exact version of every package. To update them, install [uv](https://docs.astral.sh/uv/), run this, and test the result:
+
+```bash
+grep -hv "^-" requirements.txt frontend/requirements.txt requirements-dev.txt \
+  | uv pip compile - --universal --python-version 3.11 --no-annotate --upgrade -o constraints.txt
+```
+
 ## Limitations
 
 - Only public GitHub repositories are supported.
